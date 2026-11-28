@@ -254,6 +254,15 @@
             "agentName": {
               "default": false,
               "type": "boolean"
+            },
+            "animatedIcon": {
+              "type": "string",
+              "enum": [
+                "ruby",
+                "emerald",
+                "diamond",
+                "random"
+              ]
             }
           }
         },

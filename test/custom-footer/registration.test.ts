@@ -1,12 +1,14 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { ConfigLoader } from '../../src/config-loader';
 import { SET_AGENT_NAME_EVENT_ID } from '../../src/constants';
 import { registerCustomFooter } from '../../src/extensions/custom-footer';
+import type { AnimatedIconSetting } from '../../src/extensions/custom-footer/animated-icon/types';
 import type { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
+import type { CustomFooterComponentDeps } from '../../src/extensions/custom-footer/types';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
 
- type Handler = (...args: any[]) => any;
+type Handler = (...args: any[]) => any;
 
 function harness() {
   const handlers = new Map<string, Handler[]>();
@@ -17,12 +19,23 @@ function harness() {
     getThinkingLevel: () => 'off',
   } as unknown as ExtensionAPI;
   let defaultAgentName = 'DEFAULT';
+  let animatedIcon: AnimatedIconSetting | undefined;
+  let enabled = true;
   const config = {
-    isEnabled: () => true,
-    getCustomFooter: () => ({ defaultAgentName }),
+    isEnabled: () => enabled,
+    getCustomFooter: () => ({ defaultAgentName, display: { animatedIcon } }),
   } as unknown as ConfigLoader;
   registerCustomFooter(pi, { config, usageCache: new SubscriptionUsageCache() });
-  return { handlers, eventHandlers, setDefaultAgentName: (name: string) => (defaultAgentName = name) };
+  return {
+    handlers,
+    eventHandlers,
+    setDefaultAgentName: (name: string) => (defaultAgentName = name),
+    setAnimatedIcon: (icon: AnimatedIconSetting | undefined) => (animatedIcon = icon),
+    setEnabled: (value: boolean) => (enabled = value),
+    emit: (name: string, ...args: any[]) => {
+      for (const handler of handlers.get(name) ?? []) handler({}, ...args);
+    },
+  };
 }
 
 function startSession(app: ReturnType<typeof harness>) {
@@ -52,10 +65,78 @@ function createComponent(factory: (...args: any[]) => CustomFooterComponent) {
       },
     },
   );
-  return { component, renders: () => renders, branchListener: () => branchListener, branchUnsubscribed: () => branchUnsubscribed };
+  const { agentActivityState, animatedIconState } = (component as unknown as { deps: CustomFooterComponentDeps }).deps;
+  return {
+    component,
+    agentActivityState,
+    animatedIconState,
+    renders: () => renders,
+    branchListener: () => branchListener,
+    branchUnsubscribed: () => branchUnsubscribed,
+  };
 }
 
 describe('custom footer registration', () => {
+  test('tracks work until the agent settles or the session shuts down', () => {
+    const app = harness();
+    const mounted = createComponent(startSession(app).getFactory()!);
+    const state = mounted.agentActivityState;
+
+    expect(state.isWorking()).toBe(false);
+    app.emit('agent_start');
+    expect(state.isWorking()).toBe(true);
+    app.emit('agent_end');
+    expect(state.isWorking()).toBe(true);
+    app.emit('agent_settled');
+    expect(state.isWorking()).toBe(false);
+
+    app.emit('agent_start');
+    expect(state.isWorking()).toBe(true);
+    app.emit('session_shutdown');
+    expect(state.isWorking()).toBe(false);
+    mounted.component.dispose();
+  });
+
+  test('starts idle with the configured icon even if the footer is already installed or disabled', () => {
+    const app = harness();
+    app.setAnimatedIcon('ruby');
+    const mounted = createComponent(startSession(app).getFactory()!);
+    const { agentActivityState, animatedIconState } = mounted;
+    expect(animatedIconState.getIcon()).toBe('ruby');
+
+    app.emit('agent_start');
+    app.setAnimatedIcon('emerald');
+    expect(startSession(app).getFactory()).toBeUndefined();
+    expect(agentActivityState.isWorking()).toBe(false);
+    expect(animatedIconState.getIcon()).toBe('emerald');
+
+    app.emit('agent_start');
+    app.setEnabled(false);
+    app.setAnimatedIcon(undefined);
+    expect(startSession(app).getFactory()).toBeUndefined();
+    expect(agentActivityState.isWorking()).toBe(false);
+    expect(animatedIconState.getIcon()).toBeUndefined();
+    mounted.component.dispose();
+  });
+
+  test('re-picks a random icon on each session start', () => {
+    let roll = 0;
+    const random = spyOn(Math, 'random').mockImplementation(() => roll);
+    try {
+      const app = harness();
+      app.setAnimatedIcon('random');
+      const mounted = createComponent(startSession(app).getFactory()!);
+      expect(mounted.animatedIconState.getIcon()).toBe('ruby');
+
+      roll = 0.99;
+      startSession(app);
+      expect(mounted.animatedIconState.getIcon()).toBe('diamond');
+      mounted.component.dispose();
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   test('handles updates, requests renders, and ignores invalid names', () => {
     const app = harness();
     const session = startSession(app);

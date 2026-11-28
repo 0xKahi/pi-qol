@@ -3,7 +3,9 @@ import type { TUI } from '@earendil-works/pi-tui';
 import type { ConfigLoader } from '../../config-loader';
 import type { SubscriptionProvider, SubscriptionUsageCache } from '../../libs/subscription-usage';
 import type { Config } from '../../schemas/config.schema';
+import type { AgentActivityState } from './agent-activity-state';
 import type { AgentDisplayState } from './agent-display-state';
+import type { AnimatedIconState } from './animated-icon/animated-icon-state';
 
 export type SupportedProvider = SubscriptionProvider;
 
@@ -30,6 +32,8 @@ export type CustomFooterComponentDeps = {
   ctx: ExtensionContext;
   config: ConfigLoader;
   agentDisplayState: AgentDisplayState;
+  agentActivityState: AgentActivityState;
+  animatedIconState: AnimatedIconState;
   usageCache: SubscriptionUsageCache;
   getThinkingLevel: () => string;
 };

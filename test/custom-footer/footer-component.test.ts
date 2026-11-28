@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { dye } from '@0xkahi/cli-dye';
 import { visibleWidth } from '@earendil-works/pi-tui';
+import { AgentActivityState } from '../../src/extensions/custom-footer/agent-activity-state';
 import { AgentDisplayState } from '../../src/extensions/custom-footer/agent-display-state';
+import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-icon/animated-icon-state';
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import type { CustomFooterColors } from '../../src/extensions/custom-footer/types';
 import { SubscriptionUsageCache, type UsageResult } from '../../src/libs/subscription-usage';
@@ -47,7 +49,7 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
   };
 
   return new CustomFooterComponent({
-    tui: { requestRender: () => {} },
+    tui: { requestRender: () => {}, terminal: { write: () => {} } },
     theme: {
       fg: (color: 'accent' | 'dim' | 'error' | 'warning', text: string) =>
         color === 'accent' ? `\x1b[36m${text}\x1b[39m` : text,
@@ -77,7 +79,10 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
       getCustomFooter: () => resolvedConfig,
     },
     agentDisplayState,
-    usageCache: options.usageCache ?? new SubscriptionUsageCache(),    getThinkingLevel: () => 'off',
+    agentActivityState: new AgentActivityState(),
+    animatedIconState: new AnimatedIconState(),
+    usageCache: options.usageCache ?? new SubscriptionUsageCache(),
+    getThinkingLevel: () => 'off',
   } as never);
 }
 

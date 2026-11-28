@@ -1,0 +1,109 @@
+# Spec Delta
+
+## Purpose
+
+Define the optional built-in animated icon shown at the start of the custom footer's first line, which provides a persistent visual identity and animates only while Pi is working.
+
+## ADDED Requirements
+
+### Requirement: Animated-icon configuration
+The custom footer SHALL support an optional `display.animatedIcon` setting that accepts exactly `"ruby"`, `"emerald"`, `"diamond"`, or `"random"`. The setting SHALL have no default value. Any other value SHALL fail configuration validation.
+
+#### Scenario: Animated icon is not configured
+- **WHEN** custom-footer configuration omits `display.animatedIcon`
+- **THEN** no animated icon is rendered
+- **AND** the first footer line is identical to the output without this feature
+
+#### Scenario: Animated icon is configured with a supported value
+- **WHEN** `display.animatedIcon` is `"ruby"`, `"emerald"`, `"diamond"`, or `"random"`
+- **THEN** configuration validation succeeds
+
+#### Scenario: Animated icon is configured with an unsupported value
+- **WHEN** `display.animatedIcon` is any other value, such as `"sapphire"`
+- **THEN** configuration validation fails
+
+### Requirement: Built-in icon assets
+The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, and `diamond` with the package. Rendering an icon SHALL NOT require reading image files from disk, network access, or runtime image-decoding dependencies.
+
+#### Scenario: Icon renders from packaged data
+- **WHEN** an animated icon is configured and the extension is installed from its published payload
+- **THEN** the icon frames are available without any additional files or dependencies
+
+### Requirement: Icon selection
+A configured `ruby`, `emerald`, or `diamond` value SHALL select that icon. A configured `random` value SHALL select one of the three built-in icons on each session start and keep that selection for the rest of the session.
+
+#### Scenario: Specific icon is configured
+- **WHEN** `display.animatedIcon` is `"emerald"`
+- **THEN** the footer renders the emerald icon
+
+#### Scenario: Random icon within one session
+- **WHEN** `display.animatedIcon` is `"random"` and the footer renders multiple times within one session
+- **THEN** every render uses the same icon selected at session start
+
+#### Scenario: Random icon on a new session
+- **WHEN** `display.animatedIcon` is `"random"` and a new session starts
+- **THEN** a new icon is selected from ruby, emerald, and diamond
+
+### Requirement: Icon placement and size
+When an icon is shown, the custom footer SHALL render it as an inline image occupying exactly two terminal columns and one row at the start of the first footer line, followed by one unstyled space and then the remaining first-line content. The icon SHALL render whether or not `display.agentName` is enabled and SHALL NOT add footer rows.
+
+#### Scenario: Icon with agent badge
+- **WHEN** an animated icon is shown and `display.agentName` is `true`
+- **THEN** the first line shows the icon, one space, the agent badge, one space, and the directory segment in that order
+
+#### Scenario: Icon without agent badge
+- **WHEN** an animated icon is shown and `display.agentName` is `false`
+- **THEN** the first line shows the icon, one space, and then the directory segment
+
+#### Scenario: Footer height is unchanged
+- **WHEN** an animated icon is shown
+- **THEN** the footer has the same number of lines as it would without the icon
+
+### Requirement: First-line width with icon
+When an icon is shown, the first footer line's text content SHALL be truncated so that the icon's two columns, its separator space, and the text together fit within the available width.
+
+#### Scenario: Narrow terminal
+- **WHEN** an animated icon is shown and the first-line text would exceed the width remaining after the icon and separator
+- **THEN** the text is truncated with the footer's existing ellipsis
+- **AND** the total rendered width does not exceed the available width
+
+### Requirement: Working-state animation
+The icon SHALL cycle through its frames, using each frame's source timing, only while Pi is working: from the start of an agent run until Pi has fully settled. While Pi is idle, the icon SHALL show its first frame without animating and SHALL NOT trigger periodic footer re-renders.
+
+#### Scenario: Agent run starts
+- **WHEN** an agent run starts
+- **THEN** the icon begins cycling through its frames
+
+#### Scenario: Intermediate run end with more work pending
+- **WHEN** an agent run ends but Pi continues with a retry, queued message, or continuation before settling
+- **THEN** the icon keeps animating without stopping
+
+#### Scenario: Agent settles
+- **WHEN** Pi has fully settled after a run, including after an aborted run
+- **THEN** the icon stops animating and shows its first frame
+
+#### Scenario: Idle session
+- **WHEN** Pi is idle with an icon configured
+- **THEN** the icon does not cause any periodic re-rendering
+
+#### Scenario: Session start
+- **WHEN** a session starts
+- **THEN** the icon is in the idle state showing its first frame
+
+### Requirement: Terminal image support fallback
+The icon SHALL render only when the terminal supports the Kitty graphics protocol. Otherwise, including inside tmux, the footer SHALL render no icon, no placeholder text, and no reserved columns.
+
+#### Scenario: Terminal without Kitty graphics support
+- **WHEN** an animated icon is configured and the terminal does not support the Kitty graphics protocol
+- **THEN** the first footer line is identical to the output without an icon configured
+
+### Requirement: Icon resource cleanup
+The extension SHALL stop any animation timer and remove the icon images it placed in the terminal when the footer is disposed, when the session shuts down, or when the custom footer disables itself.
+
+#### Scenario: Custom footer is disabled at runtime
+- **WHEN** the custom footer is disabled while an icon is shown
+- **THEN** the animation stops and the icon image no longer appears in the terminal
+
+#### Scenario: Session shuts down while working
+- **WHEN** the session shuts down while the icon is animating
+- **THEN** no animation timer remains active
