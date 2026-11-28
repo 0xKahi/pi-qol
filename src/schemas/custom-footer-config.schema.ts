@@ -20,7 +20,7 @@ const CustomFooterIconsSchema = z.object({
   cacheWrite: z.string().optional().default(' '),
 });
 
-const AnimatedIconSchema = z.enum(['ruby', 'emerald', 'diamond', 'random']);
+const AnimatedIconSchema = z.enum(['ruby', 'emerald', 'diamond', 'coin', 'random']);
 
 const CustomFooterDisplaySchema = z.object({
   tokens: z.boolean().optional().default(true),

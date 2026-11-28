@@ -7,7 +7,7 @@ Define the optional built-in animated icon shown at the start of the custom foot
 ## Requirements
 
 ### Requirement: Animated-icon configuration
-The custom footer SHALL support an optional `display.animatedIcon` setting that accepts exactly `"ruby"`, `"emerald"`, `"diamond"`, or `"random"`. The setting SHALL have no default value. Any other value SHALL fail configuration validation.
+The custom footer SHALL support an optional `display.animatedIcon` setting that accepts exactly `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, or `"random"`. The setting SHALL have no default value. Any other value SHALL fail configuration validation.
 
 #### Scenario: Animated icon is not configured
 - **WHEN** custom-footer configuration omits `display.animatedIcon`
@@ -15,7 +15,7 @@ The custom footer SHALL support an optional `display.animatedIcon` setting that 
 - **AND** the first footer line is identical to the output without this feature
 
 #### Scenario: Animated icon is configured with a supported value
-- **WHEN** `display.animatedIcon` is `"ruby"`, `"emerald"`, `"diamond"`, or `"random"`
+- **WHEN** `display.animatedIcon` is `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, or `"random"`
 - **THEN** configuration validation succeeds
 
 #### Scenario: Animated icon is configured with an unsupported value
@@ -23,18 +23,27 @@ The custom footer SHALL support an optional `display.animatedIcon` setting that 
 - **THEN** configuration validation fails
 
 ### Requirement: Built-in icon assets
-The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, and `diamond` with the package. Rendering an icon SHALL NOT require reading image files from disk, network access, or runtime image-decoding dependencies.
+The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, `diamond`, and `coin` with the package. Rendering an icon SHALL NOT require reading image files from disk, network access, or runtime image-decoding dependencies.
 
 #### Scenario: Icon renders from packaged data
 - **WHEN** an animated icon is configured and the extension is installed from its published payload
 - **THEN** the icon frames are available without any additional files or dependencies
 
+#### Scenario: Coin icon renders from packaged data
+- **WHEN** `display.animatedIcon` is `"coin"` and the extension is installed from its published payload
+- **THEN** the coin frames are available without any additional files or dependencies
+- **AND** the coin renders with the same placement, size, animation, and fallback behaviour as the other built-in icons
+
 ### Requirement: Icon selection
-A configured `ruby`, `emerald`, or `diamond` value SHALL select that icon. A configured `random` value SHALL select one of the three built-in icons on each session start and keep that selection for the rest of the session.
+A configured `ruby`, `emerald`, `diamond`, or `coin` value SHALL select that icon. A configured `random` value SHALL select one of the four built-in icons on each session start and keep that selection for the rest of the session.
 
 #### Scenario: Specific icon is configured
 - **WHEN** `display.animatedIcon` is `"emerald"`
 - **THEN** the footer renders the emerald icon
+
+#### Scenario: Coin icon is configured
+- **WHEN** `display.animatedIcon` is `"coin"`
+- **THEN** the footer renders the coin icon
 
 #### Scenario: Random icon within one session
 - **WHEN** `display.animatedIcon` is `"random"` and the footer renders multiple times within one session
@@ -42,7 +51,7 @@ A configured `ruby`, `emerald`, or `diamond` value SHALL select that icon. A con
 
 #### Scenario: Random icon on a new session
 - **WHEN** `display.animatedIcon` is `"random"` and a new session starts
-- **THEN** a new icon is selected from ruby, emerald, and diamond
+- **THEN** a new icon is selected from ruby, emerald, diamond, and coin
 
 ### Requirement: Icon placement and size
 When an icon is shown, the custom footer SHALL render it as an inline image occupying exactly two terminal columns and one row at the start of the first footer line, followed by one unstyled space and then the remaining first-line content. The icon SHALL render whether or not `display.agentName` is enabled and SHALL NOT add footer rows.

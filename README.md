@@ -76,11 +76,11 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
 
 - **Directory line** — optional inverse-styled agent badge followed by the
   directory icon + basename, with optional git branch and session name. The badge
-  is disabled by default. An optional small gem appears at the start of the line,
+  is disabled by default. An optional small animated icon appears at the start of the line,
   before the badge if enabled. It animates only while Pi is working and shows its
   first frame when idle. It requires Kitty graphics support (e.g. Kitty, Ghostty,
   WezTerm, or Rex); otherwise, including inside tmux, no icon is shown and no space
-  is reserved. `random` picks one of the three gems at each session start.
+  is reserved. `random` picks one of the four icons (ruby, emerald, diamond, coin) at each session start.
 - **Stats line** — cumulative input/output tokens, cache read/write/hit cluster,
   session cost (or `(sub)` when on a subscription), context-window usage, and the
   right-aligned model name (with provider prefix when multiple providers are
@@ -229,7 +229,7 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | `display.tokens`            | `boolean` | `true`    | Show cumulative input/output token counts.       |
 | `display.cache`             | `boolean` | `true`    | Show the custom cache read/write/hit cluster.    |
 | `display.agentName`         | `boolean` | `false`   | Prefix the first line with a padded bold inverse agent badge. |
-| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"random"` | — | Show a small animated gem at the start of the first line. |
+| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"coin"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
 | `defaultAgentName`          | `string`  | `DEFAULT` | Agent name restored at the start of each session. |
 | `colors.directory`          | `hex`     | —         | Color the directory icon and basename.           |
 | `colors.modelName`          | `hex`     | —         | Color the right-aligned model name.              |
