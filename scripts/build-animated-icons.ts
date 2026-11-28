@@ -17,7 +17,7 @@ const DEFAULT_DELAY_MS = 100;
 const MAGICK = process.env.MAGICK ?? 'magick';
 
 type IconSource = {
-  name: 'ruby' | 'emerald' | 'diamond';
+  name: 'ruby' | 'emerald' | 'diamond' | 'coin';
   file: string;
   /** Opaque background colour to make transparent (flood-filled from the frame borders). */
   background?: { color: string; fuzz: string };
@@ -25,10 +25,12 @@ type IconSource = {
 
 // None of the current sources has an opaque background: emerald's pale green (203,235,179) is
 // the gem's own tip facet and edge highlight, and every frame's backdrop is already transparent.
+// coin.gif likewise already has a transparent backdrop, so it needs no colour-key either.
 const ICONS: IconSource[] = [
   { name: 'ruby', file: 'ruby.gif' },
   { name: 'emerald', file: 'emerald.gif' },
   { name: 'diamond', file: 'diamond.gif' },
+  { name: 'coin', file: 'coin.gif' },
 ];
 
 function magick(args: string[]): string {

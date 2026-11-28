@@ -1,3 +1,4 @@
+import { COIN_FRAMES } from './frames/coin';
 import { DIAMOND_FRAMES } from './frames/diamond';
 import { EMERALD_FRAMES } from './frames/emerald';
 import { RUBY_FRAMES } from './frames/ruby';
@@ -7,4 +8,5 @@ export const ANIMATED_ICONS: Readonly<Record<AnimatedIconName, AnimatedIconFrame
   ruby: RUBY_FRAMES,
   emerald: EMERALD_FRAMES,
   diamond: DIAMOND_FRAMES,
+  coin: COIN_FRAMES,
 };

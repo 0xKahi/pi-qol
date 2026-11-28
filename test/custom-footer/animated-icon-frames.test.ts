@@ -23,5 +23,6 @@ describe('animated icon frames', () => {
     expect(ANIMATED_ICONS.ruby.delaysMs).toEqual([100, 100, 100, 100, 100]);
     expect(ANIMATED_ICONS.emerald.delaysMs).toEqual([100, 100, 100, 100]);
     expect(ANIMATED_ICONS.diamond.delaysMs).toEqual([150, 150, 150, 150]);
+    expect(ANIMATED_ICONS.coin.delaysMs).toEqual([100, 100, 100, 100, 100, 100, 100]);
   });
 });
