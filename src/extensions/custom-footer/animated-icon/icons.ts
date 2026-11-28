@@ -1,0 +1,10 @@
+import { DIAMOND_FRAMES } from './frames/diamond';
+import { EMERALD_FRAMES } from './frames/emerald';
+import { RUBY_FRAMES } from './frames/ruby';
+import type { AnimatedIconFrames, AnimatedIconName } from './types';
+
+export const ANIMATED_ICONS: Readonly<Record<AnimatedIconName, AnimatedIconFrames>> = {
+  ruby: RUBY_FRAMES,
+  emerald: EMERALD_FRAMES,
+  diamond: DIAMOND_FRAMES,
+};

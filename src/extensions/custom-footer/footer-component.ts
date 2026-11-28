@@ -3,6 +3,7 @@ import { dye } from '@0xkahi/cli-dye';
 import type { Component } from '@earendil-works/pi-tui';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 import { pickSubscriptionUsageWindow, resolveSupportedProvider } from '../../libs/subscription-usage';
+import { AnimatedIconRenderer } from './animated-icon/renderer';
 import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals } from './token-stats';
 import type { CustomFooterComponentDeps, CustomFooterConfig } from './types';
 
@@ -19,6 +20,7 @@ export class CustomFooterComponent implements Component {
   private readonly unsubscribeUsage: () => void;
   private readonly unsubscribeBranch: () => void;
   private readonly unsubscribeAgentDisplay: () => void;
+  private readonly animatedIcon: AnimatedIconRenderer;
   private restoredDefaultFooter = false;
   private disposed = false;
 
@@ -30,6 +32,14 @@ export class CustomFooterComponent implements Component {
     this.unsubscribeAgentDisplay = deps.agentDisplayState.onChange(() => {
       if (!this.disposed) deps.tui.requestRender();
     });
+    this.animatedIcon = new AnimatedIconRenderer({
+      activity: deps.agentActivityState,
+      iconState: deps.animatedIconState,
+      requestRender: () => {
+        if (!this.disposed) deps.tui.requestRender();
+      },
+      write: data => deps.tui.terminal.write(data),
+    });
   }
 
   invalidate(): void {
@@ -38,6 +48,7 @@ export class CustomFooterComponent implements Component {
 
   dispose(): void {
     this.disposed = true;
+    this.animatedIcon.dispose();
     this.unsubscribeUsage();
     this.unsubscribeBranch();
     this.unsubscribeAgentDisplay();
@@ -49,6 +60,7 @@ export class CustomFooterComponent implements Component {
     if (!this.deps.config.isEnabled('custom_footer')) {
       if (!this.restoredDefaultFooter) {
         this.restoredDefaultFooter = true;
+        this.animatedIcon.dispose();
         this.deps.ctx.ui.setFooter(undefined);
         this.deps.tui.requestRender();
       }
@@ -94,7 +106,10 @@ export class CustomFooterComponent implements Component {
       line = `${this.renderAgentBadge(config)} ${line}`;
     }
 
-    return truncateToWidth(line, width, this.deps.theme.fg('dim', '...'));
+    const ellipsis = this.deps.theme.fg('dim', '...');
+    const prefix = width > 3 ? this.animatedIcon.prefix() : '';
+    if (prefix) return `${prefix}   ${truncateToWidth(line, width - 3, ellipsis)}`;
+    return truncateToWidth(line, width, ellipsis);
   }
 
   private renderAgentBadge(config: CustomFooterConfig): string {

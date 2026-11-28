@@ -55,6 +55,22 @@ describe('custom-footer config schema', () => {
     expect(ConfigSchema.parse(legacy).custom_footer.colors).toEqual({});
   });
 
+  test('leaves animatedIcon unset by default', () => {
+    expect(ConfigSchema.parse({}).custom_footer.display.animatedIcon).toBeUndefined();
+    expect(ConfigSchema.parse({ custom_footer: { display: { tokens: false } } }).custom_footer.display).not.toHaveProperty('animatedIcon');
+    expect(PartialConfigSchema.parse({ custom_footer: { display: {} } }).custom_footer?.display).toEqual({});
+  });
+
+  test.each(['ruby', 'emerald', 'diamond', 'random'] as const)('accepts animatedIcon %s in full and partial configs', icon => {
+    expect(ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer.display.animatedIcon).toBe(icon);
+    expect(PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer?.display?.animatedIcon).toBe(icon);
+  });
+
+  test.each(['sapphire', '', 'RUBY', 1, true])('rejects invalid animatedIcon %p', icon => {
+    expect(() => ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
+    expect(() => PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
+  });
+
   test('rejects invalid configured agent-name colors', () => {
     expect(() => ConfigSchema.parse({ custom_footer: { colors: { agentName: '#fff' } } })).toThrow();
     expect(() => PartialConfigSchema.parse({ custom_footer: { colors: { agentName: 'red' } } })).toThrow();

@@ -20,10 +20,13 @@ const CustomFooterIconsSchema = z.object({
   cacheWrite: z.string().optional().default(' '),
 });
 
+const AnimatedIconSchema = z.enum(['ruby', 'emerald', 'diamond', 'random']);
+
 const CustomFooterDisplaySchema = z.object({
   tokens: z.boolean().optional().default(true),
   cache: z.boolean().optional().default(true),
   agentName: z.boolean().optional().default(false),
+  animatedIcon: AnimatedIconSchema.optional(),
 });
 
 const DEFAULT_CUSTOM_FOOTER_COLORS = CustomFooterColorsSchema.parse({});
@@ -64,6 +67,7 @@ export const PartialCustomFooterConfigSchema = z.object({
       tokens: z.boolean().optional(),
       cache: z.boolean().optional(),
       agentName: z.boolean().optional(),
+      animatedIcon: AnimatedIconSchema.optional(),
     })
     .optional(),
   defaultAgentName: AgentNameSchema.optional(),
