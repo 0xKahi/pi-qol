@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.5.1
+
+### Patch Changes
+
+- 2ce5b15: feat(custom-footer): add a spinning `coin` option to `display.animatedIcon` (`ruby` | `emerald` | `diamond` | `coin` | `random`). `random` now picks from all four built-in icons at each session start.
+
 ## 1.5.0
 
 ### Minor Changes
