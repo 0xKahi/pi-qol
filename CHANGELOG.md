@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.5.0
+
+### Minor Changes
+
+- bf2fb6f: feat(custom-footer): optional animated gem icon (`display.animatedIcon`: `ruby` | `emerald` | `diamond` | `random`) at the start of the footer's first line. Renders via the Kitty graphics protocol (Kitty, Ghostty, WezTerm, Rex; nothing shown under tmux), animates only while Pi is working, and shows a static first frame when idle.
+
 ## 1.4.2
 
 ### Patch Changes
