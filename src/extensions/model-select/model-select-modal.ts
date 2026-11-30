@@ -1,6 +1,6 @@
 import type { KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent';
 import type { TUI } from '@earendil-works/pi-tui';
-import { SectionedModal, type SectionFrame } from '../../libs/modal';
+import { type ModalDialog, SectionedModal, type SectionFrame } from '../../libs/modal';
 import type { SubscriptionUsageCache } from '../../libs/subscription-usage';
 import { createSelectModelSection } from './model-select-dialog';
 import type { DialogOptions, DialogResult } from './types';
@@ -29,11 +29,17 @@ export class ModelSelectModal extends SectionedModal<DialogResult> {
     let disposed = false;
     let unsubscribe: () => void = () => undefined;
     let cancelTick: () => void = () => undefined;
+    let selectDialog: ModalDialog<DialogResult> | undefined;
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
       cancelTick();
       unsubscribe();
+      selectDialog?.dispose();
+    };
+    const createSelect = () => {
+      selectDialog = createSelectModelSection(tui, theme, keybindings, { ...options, onDone });
+      return selectDialog;
     };
     const onDone = (result: DialogResult) => {
       cleanup();
@@ -42,7 +48,10 @@ export class ModelSelectModal extends SectionedModal<DialogResult> {
     super(tui, theme, {
       frame: options.frame,
       sections: [
-        { label: 'Select Model', dialog: createSelectModelSection(tui, theme, keybindings, { ...options, onDone }) },
+        {
+          label: 'Select Model',
+          dialog: createSelect(),
+        },
         createUsageSection(tui, theme, keybindings, {
           cache: options.usageCache,
           currentProvider: options.currentModel?.provider,

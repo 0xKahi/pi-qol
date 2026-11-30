@@ -13,6 +13,11 @@
  *      active tab when no layer is open.
  *   3. Unhandled raw keys go to the top layer, else the filter input, else
  *      the active tab.
+ *
+ * With `filter.control` and no open layer, step 2 changes: after tab cycling
+ * the control sees Esc (`handleEscape`) and other keys (`handleInput`) first;
+ * only unconsumed keys reach the scheme, then `control.fallbackAction`.
+ * Open layers keep the path above; the control is not consulted.
  */
 import type { KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent';
 import {
@@ -28,7 +33,7 @@ import {
 import { PiKeybindingsScheme } from './navigation/pi-scheme';
 import { renderTabStrip } from './tab-strip';
 import { fitToTerminalHeight, hintRow, normalizeTerminalRows, padLine, singleLine } from './text';
-import type { Hint, ModalLayer, ModalNoticeTone, ModalTab, NavigationScheme } from './types';
+import type { Hint, ModalFilterControl, ModalLayer, ModalNoticeTone, ModalTab, NavigationScheme } from './types';
 
 /** Framing style: inline rules, or a rounded border for host-centered overlays. */
 export type ModalFrame = 'inline' | 'bordered' | 'none';
@@ -39,6 +44,12 @@ export type ModalHeight = 'auto' | 'half';
 export interface ModalDialogFilterOptions {
   /** Query seeded into the filter input and applied to tabs on open. */
   initialQuery?: string;
+  /**
+   * Replaces the built-in input. The dialog forwards focus, render,
+   * invalidate and dispose; `initialQuery` is ignored (the control's value
+   * seeds tabs).
+   */
+  control?: ModalFilterControl;
 }
 
 export interface ModalDialogOptions<TResult> {
@@ -68,6 +79,8 @@ export class ModalDialog<TResult> implements Component, Focusable {
   private readonly frame: ModalFrame;
   private readonly height: ModalHeight;
   private readonly filterInput: Input | undefined;
+  private readonly control: ModalFilterControl | undefined;
+  private disposed = false;
   private readonly layerStacks = new Map<ModalTab, ModalLayer[]>();
   private activeTabIndex: number;
   private _focused = false;
@@ -95,7 +108,11 @@ export class ModalDialog<TResult> implements Component, Focusable {
       });
     }
 
-    if (options.filter !== undefined) {
+    this.control = options.filter?.control;
+    if (this.control !== undefined) {
+      this.control.focused = this._focused;
+      this.applyQuery(this.control.getValue());
+    } else if (options.filter !== undefined) {
       this.filterInput = new Input();
       this.filterInput.setValue(options.filter.initialQuery ?? '');
       this.filterInput.focused = this._focused;
@@ -110,6 +127,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
   public set focused(value: boolean) {
     this._focused = value;
     if (this.filterInput) this.filterInput.focused = value;
+    if (this.control) this.control.focused = value;
   }
 
   public get activeTab(): ModalTab {
@@ -124,6 +142,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
 
   public invalidate(): void {
     this.filterInput?.invalidate();
+    this.control?.invalidate();
     for (const tab of this.options.tabs) tab.invalidate?.();
     for (const stack of this.layerStacks.values()) {
       for (const layer of stack) layer.invalidate?.();
@@ -133,6 +152,28 @@ export class ModalDialog<TResult> implements Component, Focusable {
   /** Complete the dialog with an explicit result (for example a selection). */
   public complete(result: TResult): void {
     this.options.onComplete(result);
+  }
+
+  /** Apply a filter query to every tab (for example from a filter control's onChange). */
+  public setQuery(query: string): void {
+    this.applyQuery(query);
+    this.tui.requestRender();
+  }
+
+  /** Confirm the active target's selection (for example from a filter control's onSubmit). */
+  public confirmActive(): void {
+    this.content().handleNavigation('confirm');
+    this.tui.requestRender();
+  }
+
+  /** Release the filter control and pending notice timer; safe to call repeatedly. */
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = undefined;
+    this.noticeGeneration++;
+    this.control?.dispose();
   }
 
   public setExtraHints(hints: Hint[]): void {
@@ -181,15 +222,34 @@ export class ModalDialog<TResult> implements Component, Focusable {
       }
     }
 
+    const control = this.control;
+    if (control !== undefined && this.topLayer() === undefined) {
+      const used = matchesKey(data, Key.escape) ? control.handleEscape() : control.handleInput(data);
+      if (used) {
+        this.scheme.reset();
+        this.tui.requestRender();
+        return;
+      }
+    }
+
     const navigation = this.scheme.consume(data);
     if (navigation.action === 'dismiss') {
       this.dismiss();
     } else if (navigation.action !== undefined) {
       this.content().handleNavigation(navigation.action);
     } else if (!navigation.handled) {
+      const fallback = control !== undefined && this.topLayer() === undefined ? control.fallbackAction?.(data) : undefined;
+      if (fallback !== undefined) {
+        if (fallback === 'dismiss') this.dismiss();
+        else this.content().handleNavigation(fallback);
+        this.tui.requestRender();
+        return;
+      }
       const layer = this.topLayer();
       if (layer !== undefined) {
         layer.handleInput(data);
+      } else if (control !== undefined) {
+        // Unconsumed by the control, scheme, and fallback: ignored.
       } else if (this.filterInput !== undefined) {
         this.filterInput.handleInput(data);
         this.applyQuery(this.filterInput.getValue());
@@ -254,6 +314,10 @@ export class ModalDialog<TResult> implements Component, Focusable {
     return this.topLayer() ?? this.activeTab;
   }
 
+  private hasFilter(): boolean {
+    return this.filterInput !== undefined || this.control !== undefined;
+  }
+
   private applyQuery(query: string): void {
     for (const tab of this.options.tabs) tab.applyFilter?.(query);
   }
@@ -275,9 +339,9 @@ export class ModalDialog<TResult> implements Component, Focusable {
     if (budget === undefined) return undefined;
     const titleLines = this.titleText() === undefined ? 0 : 1;
     const noticeLines = this.renderedNoticeCount();
-    const captionLines = this.filterInput === undefined ? 0 : (this.activeTab.filterCaption?.().length ?? 0);
+    const captionLines = !this.hasFilter() ? 0 : (this.activeTab.filterCaption?.().length ?? 0);
     // frame rules (2) + strip (1) + blanks around content (2) + footer (1) + filter input row (1 when present)
-    const chrome = 2 + 1 + 2 + 1 + titleLines + noticeLines + captionLines + (this.filterInput === undefined ? 0 : 1);
+    const chrome = 2 + 1 + 2 + 1 + titleLines + noticeLines + captionLines + (!this.hasFilter() ? 0 : 1);
     return Math.max(1, budget - chrome);
   }
 
@@ -291,11 +355,11 @@ export class ModalDialog<TResult> implements Component, Focusable {
     lines.push(...this.noticeLines(width));
 
     lines.push('');
-    if (this.filterInput !== undefined) {
+    if (this.hasFilter()) {
       for (const caption of this.activeTab.filterCaption?.() ?? []) {
         lines.push(singleLine(caption, width));
       }
-      lines.push(...this.filterInput.render(width), '');
+      lines.push(...(this.filterInput?.render(width) ?? this.control?.render(width) ?? []), '');
     }
 
     const content = this.content().render(width, contentHeight);
@@ -344,9 +408,11 @@ export class ModalDialog<TResult> implements Component, Focusable {
     const target = layer ?? this.activeTab;
     if (target.capturesInput?.()) return target.hints();
     const hints: Hint[] = [...this.scheme.hints(layer === undefined ? 'Navigate' : 'Scroll'), ...target.hints()];
+    const controlHints = layer === undefined ? (this.control?.hints?.() ?? []) : [];
+    hints.push(...controlHints);
     if (this.options.tabs.length > 1) hints.push(['Tab', 'Switch']);
     hints.push(...(typeof this.extraHints === 'function' ? this.extraHints() : this.extraHints));
-    hints.push(['Esc', layer === undefined ? 'Close' : 'Back']);
+    if (!controlHints.some(([keys]) => keys === 'Esc')) hints.push(['Esc', layer === undefined ? 'Close' : 'Back']);
     return hints;
   }
 }

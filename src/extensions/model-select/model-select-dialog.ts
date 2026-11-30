@@ -3,6 +3,7 @@ import type { KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent'
 import type { TUI } from '@earendil-works/pi-tui';
 import { ListTab, ModalDialog, type ModalTab } from '../../libs/modal';
 import { MAX_CONFIG_WARNING_LINES, MAX_VISIBLE_MODELS } from './constants';
+import { createMiniVimFilter } from './mini-vim-filter';
 import { ModelFormatter } from './model-formatter';
 import type { DialogOptions, DialogResult, ModelItem, TabIdentity } from './types';
 
@@ -45,7 +46,15 @@ class SelectModelSectionBuilder {
       title: this.renderTitle(),
       notices: options.configWarnings,
       maxNoticeLines: MAX_CONFIG_WARNING_LINES,
-      filter: { initialQuery: options.initialSearch },
+      filter: {
+        control: createMiniVimFilter(tui, theme, {
+          cwd: options.cwd,
+          initialText: options.initialSearch,
+          onChange: query => this.dialog.setQuery(query),
+          onSubmit: () => this.dialog.confirmActive(),
+          onNavigate: action => this.dialog.activeTab.handleNavigation(action),
+        }),
+      },
       frame: 'none',
       cancelValue: null,
       onComplete: result => options.onDone(result),

@@ -37,6 +37,8 @@ export type DialogOptions = {
   defaultReasoning?: ReasoningLevel;
   configWarnings: string[];
   initialSearch: string;
+  /** Session cwd used to resolve project Mini Vim config. */
+  cwd?: string;
   frame: ModalFrame;
   onDone: (result: DialogResult) => void;
 };

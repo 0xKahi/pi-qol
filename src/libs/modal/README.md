@@ -64,6 +64,12 @@ Input routing (first match wins):
   3. raw key                    → top layer, else filter input, else active tab
 ```
 
+### Pluggable filter control
+
+`filter: { control }` swaps the built-in input for a `ModalFilterControl` (structural interface in `types.ts`; no package dependency). The creator owns construction and wires `onChange → dialog.setQuery(text)` and `onSubmit → dialog.confirmActive()`. The dialog forwards `focused`, `render` (one row), `invalidate`, and `dispose()` (idempotent; also clears the notice timer) — callers must call `dispose()` on every exit path. `initialQuery` is ignored; the control's `getValue()` seeds tabs.
+
+Routing with a control and no open layer (after capture and Tab/Shift+Tab): Esc → `control.handleEscape()`; other keys → `control.handleInput()`; if unconsumed → scheme (arrows, paging, confirm, Esc dismiss) → `control.fallbackAction?.(data)` → ignored. An open layer keeps the original path and the control is not consulted. `control.hints?.()` are inserted before Tab/Esc; an `Esc` hint replaces the generic Esc hint. Without a control, routing is unchanged.
+
 Three interfaces cover all content:
 
 - **`ModalTab`** — one tab of content (usually you use the pre-built `ListTab` instead of writing your own).

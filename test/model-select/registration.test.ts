@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { ExtensionAPI, ExtensionContext, KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent';
 import type { ConfigLoader } from '../../src/config-loader';
 import { registerModelSelect } from '../../src/extensions/model-select';
@@ -6,6 +6,13 @@ import { PI_VIM_KEY_EVENT_ID } from '../../src/extensions/model-select/constants
 import { ModelSelectModal } from '../../src/extensions/model-select/model-select-modal';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
 import { ModelSelectConfigSchema } from '../../src/schemas/model-select.config.schema';
+import { fakeTui, isolateConfig, realKeybindings } from './support';
+
+let env: ReturnType<typeof isolateConfig>;
+beforeEach(() => {
+  env = isolateConfig();
+});
+afterEach(() => env.restore());
 
 test('vim event and command mount the same sectioned modal; disabled events do not open', async () => {
   const sessions: Array<(event: unknown, ctx: ExtensionContext) => void> = [];
@@ -21,15 +28,16 @@ test('vim event and command mount the same sectioned modal; disabled events do n
     setModel: async (model: unknown) => { applied.push(model); return true; },
   } as unknown as ExtensionAPI;
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as Theme;
-  const keys = { matches: () => false } as unknown as KeybindingsManager;
+  const keys = realKeybindings();
   const ctx = {
     hasUI: true,
+    cwd: env.cwd,
     modelRegistry: { refresh: () => undefined, getAvailable: () => [], getError: () => undefined },
     ui: {
       notify: () => undefined,
       custom: async (factory: (tui: unknown, theme: Theme, keys: KeybindingsManager, done: (result: unknown) => void) => ModelSelectModal) => {
         let result: unknown;
-        const modal = factory({ terminal: { rows: 24 }, requestRender: () => undefined }, theme, keys, value => { result = value; });
+        const modal = factory(fakeTui() as never, theme, keys, value => { result = value; });
         opened.push(modal);
         expect(modal.activeSectionIndex).toBe(0);
         expect(modal.render(120)[0]).toContain('Usage');

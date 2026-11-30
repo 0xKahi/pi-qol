@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { Api, Model } from '@earendil-works/pi-ai';
-import type { KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent';
+import type { Theme } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { ModelFormatter } from '../../src/extensions/model-select/model-formatter';
 import { ModelSelectModal } from '../../src/extensions/model-select/model-select-modal';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
+import { fakeTui, isolateConfig, realKeybindings } from './support';
 import type { DialogOptions, ModelGroupList, ModelItem } from '../../src/extensions/model-select/types';
 
 function model(provider: string, id: string): Model<Api> {
@@ -31,17 +32,19 @@ const theme = {
   bold: (text: string) => text,
 } as Theme;
 
-const keybindings = {
-  matches: (data: string, action: string) =>
-    ({ tab: 'tui.input.tab', up: 'tui.select.up', down: 'tui.select.down', enter: 'tui.select.confirm', esc: 'tui.select.cancel' })[data] === action,
-} as unknown as KeybindingsManager;
+let env: ReturnType<typeof isolateConfig>;
+beforeEach(() => {
+  env = isolateConfig();
+});
+afterEach(() => env.restore());
 
 function createDialog(
   overrides: Partial<DialogOptions> = {},
   onDone: (result: Model<Api> | null) => void = () => undefined,
   usageCache = new SubscriptionUsageCache(),
 ): ModelSelectModal {
-  return new ModelSelectModal({ terminal: { rows: 24 }, requestRender: () => undefined } as never, theme, keybindings, {
+  return new ModelSelectModal(fakeTui() as never, theme, realKeybindings(), {
+    cwd: env.cwd,
     currentModel: undefined,
     favouriteItems: [],
     favouriteLabel: 'Favourites',
@@ -89,7 +92,7 @@ describe('model-select dialog', () => {
     expect(calls).toEqual(['anthropic', 'openai-codex', 'opencode-go']);
     dialog.handleInput('\x0c');
     expect(dialog.render(120).join('\n')).toContain('claude');
-    dialog.handleInput('enter');
+    dialog.handleInput('\r');
     expect(selected).toEqual([chosen.model]);
   });
 
@@ -102,7 +105,7 @@ describe('model-select dialog', () => {
     const selected: Array<Model<Api> | null> = [];
     const chosen = item('alpha');
     const dialog = createDialog({ favouriteItems: [chosen] }, result => selected.push(result), cache);
-    dialog.handleInput('enter');
+    dialog.handleInput('\r');
     await Bun.sleep(0);
     expect(requests).toBe(0);
     expect(selected).toEqual([chosen.model]);
@@ -111,9 +114,12 @@ describe('model-select dialog', () => {
   test('q filters Select Model but dismisses Usage; Esc dismisses Usage too', () => {
     const selected: Array<Model<Api> | null> = [];
     const dialog = createDialog({ favouriteItems: [item('qwen'), item('alpha')] }, result => selected.push(result));
+    dialog.handleInput('q'); // Normal mode: not a command, no edit
+    expect(dialog.render(120).join('\n')).toContain('alpha [test]');
+    dialog.handleInput('i');
     dialog.handleInput('q');
     expect(dialog.render(120).join('\n')).toContain('qwen');
-    expect(dialog.render(120).join('\n')).not.toContain('→ alpha');
+    expect(dialog.render(120).join('\n')).not.toContain('alpha [test]');
     expect(selected).toEqual([]);
     dialog.handleInput('\x0c');
     expect(dialog.render(120).join('\n')).toContain('r Refresh');
@@ -141,8 +147,8 @@ describe('model-select dialog', () => {
           return () => { unsubscribed++; listener = undefined; };
         },
       } as unknown as SubscriptionUsageCache;
-      const modal = new ModelSelectModal({ terminal: { rows: 24 }, requestRender: () => renders++ } as never, theme, keybindings, {
-        currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
+      const modal = new ModelSelectModal({ ...fakeTui(), requestRender: () => renders++ } as never, theme, realKeybindings(), {
+        cwd: env.cwd, currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
         hideGroupTabs: false, hideSearchTab: false, providerFilter: [], configWarnings: [], initialSearch: '', frame: 'inline', usageCache: cache,
         onDone: result => results.push(result),
         scheduleTick: (callback, intervalMs) => {
@@ -186,14 +192,14 @@ describe('model-select dialog', () => {
       listener = fn;
       return () => { listener = undefined; };
     } } as unknown as SubscriptionUsageCache;
-    const dialog = new ModelSelectModal({ terminal: { rows: 24 }, requestRender: () => renders++ } as never, theme, keybindings, {
-      currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
+    const dialog = new ModelSelectModal({ ...fakeTui(), requestRender: () => renders++ } as never, theme, realKeybindings(), {
+      cwd: env.cwd, currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
       hideGroupTabs: false, hideSearchTab: false, providerFilter: [], configWarnings: [], initialSearch: '', frame: 'inline', usageCache: cache,
       onDone: () => undefined,
     });
     listener?.();
     expect(renders).toBe(1);
-    dialog.handleInput('esc');
+    dialog.handleInput('\x1b');
     expect(listener).toBeUndefined();
   });
   test('uses the presenter-resolved frame for overlay presentation', () => {
@@ -256,13 +262,13 @@ describe('model-select dialog', () => {
       result => selected.push(result),
     );
 
-    dialog.handleInput('down');
-    dialog.handleInput('tab');
-    dialog.handleInput('enter');
+    dialog.handleInput('\x1b[B');
+    dialog.handleInput('\t');
+    dialog.handleInput('\r');
     dialog.handleInput('\x1b[Z');
-    dialog.handleInput('enter');
+    dialog.handleInput('\r');
     dialog.handleInput('\x1b[Z');
-    dialog.handleInput('enter');
+    dialog.handleInput('\r');
 
     expect(selected.map(result => result?.id)).toEqual(['alpha', 'beta', 'alpha']);
     expect(dialog.render(100).join('\n')).toContain('Tab Switch');
@@ -277,11 +283,12 @@ describe('model-select dialog', () => {
       searchItems: [alpha, zeta],
     });
 
+    dialog.handleInput('i');
     dialog.handleInput('z');
     expect(dialog.render(100).join('\n')).toContain('zeta');
     expect(dialog.render(100).join('\n')).not.toContain('→ alpha');
 
-    dialog.handleInput('tab');
+    dialog.handleInput('\t');
     expect(dialog.render(100).join('\n')).toContain('zeta');
     dialog.handleInput('\x1b[Z');
     expect(dialog.render(100).join('\n')).toContain('zeta');
@@ -292,7 +299,7 @@ describe('model-select dialog', () => {
       groupLists: groups(['one', []], ['two', []], ['three', []], ['four', []], ['five', []]),
     });
 
-    for (let index = 0; index < 4; index++) dialog.handleInput('tab');
+    for (let index = 0; index < 4; index++) dialog.handleInput('\t');
     const rendered = dialog.render(22);
 
     expect(rendered.every(line => visibleWidth(line) <= 22)).toBe(true);
