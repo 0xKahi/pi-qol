@@ -67,6 +67,7 @@ export async function showModelSelector(
       defaultReasoning: config.default_reasoning,
       configWarnings: registryError ? [`models.json: ${registryError}`] : [],
       initialSearch: args.trim(),
+      cwd: ctx.cwd,
       frame: sectionFrame,
       usageCache,
       onDone: done,

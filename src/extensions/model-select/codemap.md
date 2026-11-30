@@ -18,7 +18,8 @@ This extension implements the `/select-model` command and its interactive picker
   - `usage-section/`: [usage section map](usage-section/codemap.md); Claude/Codex provider tabs, explicit status and freshness, all window rows with progress/reset/pace, retained Vim row navigation, and `r` refresh.
   - `constants.ts`: command name, cross-extension event ID, and dialog rendering limits.
   - `types.ts`: shared item, list, tab, and dialog option types.
-- **Modal library delegation**: `ModelSelectModal` extends `SectionedModal` from `src/libs/modal/`, containing retained embedded dialogs; Ctrl+L and disambiguated Ctrl+H wrap sections, bare Esc stays dismissal, and Tab stays inside the active section. Each dialog shell owns the tab strip, tab cycling, keybinding-driven navigation (wrap-around selection via `ListTab`), the shared filter `Input`, and the help footer.
+- **Modal library delegation**: `ModelSelectModal` extends `SectionedModal` from `src/libs/modal/`, containing retained embedded dialogs; Ctrl+L and disambiguated Ctrl+H wrap sections, Esc stays with the active dialog, and Tab stays inside the active section. Each dialog shell owns the tab strip, tab cycling, keybinding-driven navigation (wrap-around selection via `ListTab`), the shared filter control, and the help footer.
+- **Mini Vim filter**: `createMiniVimFilter` builds one factory and one single-line input per picker opening (modal TUI, theme, session `cwd`, `modePrefix: true`, no new pi-qol settings). The input opens in Normal; `i` enters Insert. Edits call `dialog.setQuery`, and Enter submits via `confirmActive`. `ModelSelectModal` cleanup disposes the control on every close path.
 - **Layout-aware presentation**: `showModelSelector` passes `model_select.layout` to the shared modal presenter, which coordinates the dialog's inline/bordered frame with normal or centered overlay mounting.
 - **Defensive guards**: checks feature enablement, UI availability, idle state (`waitForIdle`), exact-match short-circuit, and auth availability before applying a model.
 
@@ -48,8 +49,9 @@ This extension implements the `/select-model` command and its interactive picker
    - The dialog always creates a Favourites tab, adds visible group tabs and optional Search, and renders a width-aware tab strip, shared filter input, warnings, and help footer. If `initialSearch` is non-empty and Search is visible, the dialog starts on the Search tab and seeds the input.
 
 5. **User interaction**
-   - Keyboard input is mapped through `keybindings.matches` for navigation, ordered tab cycling (`tab`/`shift+tab`), page up/down, confirmation, and cancellation.
-   - Typing updates one shared query and re-filters every visible tab via `fuzzyFilter`; each tab retains its own selection index.
+   - Captured input, layers, and reserved tab and section shortcuts keep priority. In Insert, the picker handles Ctrl+J/Ctrl+K before forwarding keys to Mini Vim, moving down/up without changing the query or mode. Plain `j`/`k` type into the shared query; edits re-filter every visible tab via `fuzzyFilter`.
+   - In Normal, plain `j`/`k` fall back to down/up when neither Mini Vim nor the navigation scheme consumes them. Arrow navigation and Enter confirmation work in both modes. Under default bindings, Insert Esc returns to Normal with the query intact; an unconsumed Esc dismisses.
+   - The mode prefix is part of the rendered filter row, not the query. Footer hints advertise the navigation keys for the current mode.
    - The Search tab displays the active `provider_filter` above the query input.
    - Confirming a selection invokes `onDone` with the chosen `Model`; cancelling from either section invokes `onDone(null)`, unsubscribing from usage cache updates first.
    - Select Model alone makes no usage requests. First Usage activation calls `ensureFresh` for every supported provider; TTL and in-flight deduplication belong to the shared cache. Current provider preselection defaults to Claude when unsupported. Usage uses Vim navigation without a filter, and raw `r` forces active-provider refresh; cache completion requests re-render.
@@ -80,7 +82,8 @@ The `model_select` configuration is defined by `../../schemas/model-select.confi
 - **`SubscriptionUsageCache` (`../../libs/subscription-usage`)**: injected from the root, shared with the footer; statuses and last-success windows drive Usage content, pace and progress helpers format its rows.
 - **`ConfigLoader` (`../../config-loader`)**: provides feature toggle state (`isEnabled('model_select')`), the typed `model_select` configuration object, and merges global + project JSON config.
 - **`@earendil-works/pi-ai`**: supplies the `Model<Api>` type, `modelsAreEqual` for stable identity comparisons, and `getSupportedThinkingLevels` for reasoning-level validation.
-- **`@earendil-works/pi-tui`**: supplies the `Input` component, `fuzzyFilter`, `matchesKey`, theme helpers, and rendering utilities (`truncateToWidth`, `visibleWidth`) used by the dialog.
+- **`@earendil-works/pi-tui`**: supplies `fuzzyFilter`, `matchesKey`, theme helpers, and rendering utilities (`truncateToWidth`, `visibleWidth`) used by the dialog.
+- **`@0xkahi/pi-vim-keys/mini`**: supplies `PiMiniVim` and the single-line Vim filter input; only the `/mini` export is used, so the full Vim editor extension is not activated.
 - **`pi-vim-keys` / other extensions**: can trigger the picker by emitting `PI_VIM_KEY_EVENT_ID` on the shared event bus.
 - **`../../constants`**: provides the `piVimKeyEventId` helper used to derive the cross-extension event ID.
 - **Configuration schemas**: `model_select` shape, `ModelSelectLayout`, `HideTabs`, and `ReasoningLevel` are defined by `../../schemas/model-select.config.schema`, `../../schemas/config.schema`, and `../../schemas/shared-config.schema`.

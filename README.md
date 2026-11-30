@@ -45,7 +45,18 @@ Adds `/select-model`, an interactive model picker with fuzzy search, permanent
 Favourites, ordered custom group tabs, provider filtering, and inline or overlay layouts.
 
 - **quick access** to listed favourite models and user-defined favourite subsets
-- **shared filtering** across Favourites, group, and Search tabs
+- **shared filtering** across Favourites, group, and Search tabs, using a single-line
+  Mini Vim input from [pi-vim-keys](https://github.com/0xKahi/pi-vim-keys). A prefix
+  shows the current mode (`N` for Normal, `I` for Insert) when space allows.
+  There are no new pi-qol settings. The picker opens in Normal mode: press `i` to edit the query and plain
+  `j`/`k` to move the highlight down/up. In Insert, plain `j`/`k` type into the
+  query; `Ctrl+J`/`Ctrl+K` move the highlight down/up without leaving Insert or
+  changing the query. Enter selects the highlighted model in either mode, unless
+  your terminal sends the same LF byte for Enter and `Ctrl+J`. In that case,
+  Insert treats LF as `Ctrl+J`; return to Normal mode, then press Enter to confirm.
+  With default bindings, Esc returns to Normal with the query intact;
+  another Esc closes without changing the model. Tab/Shift+Tab and section
+  shortcuts still work in Insert mode.
 - **bidirectional tab navigation** with Tab and Shift+Tab
 - **provider filtering** for Search without removing models from favourite tabs
 - **sections**: opens on Select Model; `Ctrl+L` switches to the next section and
@@ -58,7 +69,7 @@ Favourites, ordered custom group tabs, provider filtering, and inline or overlay
   credentials and request failures are shown explicitly. Usage shares the footer
   cache and fetches only when visited; press `r` to refresh the active provider.
   Navigate rows with `j`/`k`, arrows, `gg`/`G`; `q` or Esc closes without changing
-  the model. In Select Model, `q` still types in the filter.
+  the model. In Select Model, `q` types in the filter only in Insert mode.
 
 allow keybindings with [pi-vim-keys](https://github.com/0xKahi/pi-vim-keys) with eventId of `pi.vimKeys.event:pi-qol.model_select`
 

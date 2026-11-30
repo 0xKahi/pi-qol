@@ -79,3 +79,29 @@ export interface ModalTab {
   attach?(context: ModalTabContext): void;
   invalidate?(): void;
 }
+
+/**
+ * Optional filter control supplied to `ModalDialog` in place of the built-in
+ * input (for example a Vim-style single-row input). Structural, so the modal
+ * library needs no dependency on the control's package.
+ *
+ * Ownership: the creator builds the control and wires its change/submit
+ * callbacks to `dialog.setQuery` / `dialog.confirmActive`; the dialog forwards
+ * focus, rendering, invalidation, and disposal (`dialog.dispose()`).
+ */
+export interface ModalFilterControl {
+  focused: boolean;
+  /** Return false when the key was not used. */
+  handleInput(data: string): boolean;
+  /** Return false when Esc was not used. */
+  handleEscape(): boolean;
+  getValue(): string;
+  /** Render exactly one row. */
+  render(width: number): string[];
+  invalidate(): void;
+  dispose(): void;
+  /** Mode-sensitive footer hints; an `Esc` hint replaces the generic Esc hint. */
+  hints?(): Hint[];
+  /** Navigation for keys neither the control nor the scheme handled. */
+  fallbackAction?(data: string): NavigationAction | undefined;
+}
