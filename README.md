@@ -4,8 +4,9 @@
 
 A small collection of opt-in extensions that smooth out everyday pi usage. Today
 it ships **`auto_session_name`** — automatic, opencode-style session titling,
-**`model_select`** — an interactive model picker, and **`custom_footer`** — a
-compact configurable interactive footer.
+**`model_select`** — an interactive model picker, **`context_view`** — a context
+inspector, **`better_session_tree`** — a Vim-driven session browser, and
+**`custom_footer`** — a compact configurable interactive footer.
 
 ## Installation
 
@@ -72,6 +73,80 @@ Favourites, ordered custom group tabs, provider filtering, and inline or overlay
   the model. In Select Model, `q` types in the filter only in Insert mode.
 
 allow keybindings with [pi-vim-keys](https://github.com/0xKahi/pi-vim-keys) with eventId of `pi.vimKeys.event:pi-qol.model_select`
+
+### Better Session Tree
+
+Enable `better_session_tree.enabled` (off by default), then run
+`/better-session-tree` with no arguments in Pi's TUI. It opens inline by default;
+set `better_session_tree.layout` to `overlay` for a centered overlay. Pi's
+built-in `/tree` is unchanged.
+
+The **Better Session Tree** dialog opens on the current leaf, with the active
+branch first and marked with `•`. Search uses a single-line Mini Vim input and matches every
+whitespace-separated token, case-insensitively and in any order. The input
+starts in Normal mode (`N`); Insert mode is marked `I`.
+
+To bind the command with [pi-vim-keys](https://github.com/0xKahi/pi-vim-keys),
+add this to its config, replacing `<key>` with the desired key or sequence:
+
+```json
+{
+  "keybinds": {
+    "<key>": "pi.vimKeys.event:pi-qol.better_session_tree"
+  }
+}
+```
+
+#### Better Session Tree keys
+
+| Mode | Key | Action |
+| --- | --- | --- |
+| Both | `↑` / `↓`, `Ctrl+K` / `Ctrl+J` | Move selection up/down; wraps. |
+| Both | `PageUp` / `PageDown`, `Ctrl+U` / `Ctrl+D` | Page up/down; wraps. |
+| Both | `Ctrl+F` | Open the filter picker. |
+| Both | `Ctrl+X` | Copy the selected entry's text; the tree stays open. |
+| Both | Enter | Open the action menu for the selected entry. |
+| Normal | `k` / `j` | Move selection up/down. |
+| Normal | `i` or `/` | Enter Insert mode. Other Vim editing keys act on the query. |
+| Normal | `Ctrl+Left` / `Ctrl+Right` | Fold/unfold the selected branch, or move to the previous/next branch segment. |
+| Normal | `Shift+L` / `Shift+T` | Edit the label / toggle label timestamps. Save a label with Enter (empty clears it); Esc cancels. |
+| Normal | Esc | Close without navigating. If a Vim command is pending, cancel it instead. |
+| Insert | Typing, `Ctrl+Left` / `Ctrl+Right` | Edit the query or move the caret by word. |
+| Insert | Esc | Return to Normal with the query intact. |
+
+In terminals that send LF for Enter, the tree treats LF as `Ctrl+J`. Use an
+Enter binding that sends CR or a distinct encoded Enter to confirm.
+
+**Filter picker.** The tree starts with Pi's configured tree filter.
+`Ctrl+F` opens a picker above the tree with `default`, `no-tools`, `user-only`,
+`labeled-only`, and `all`. An accent `→` and accent text highlight the cursor
+row, and a success-coloured `✓` marks the active mode. Use `j`/`k`, arrows, or
+`Ctrl+J`/`Ctrl+K` to move; Enter applies the highlighted mode, clears folds,
+and keeps the query.
+Esc or `Ctrl+F` closes the picker without applying. Native `/tree` filter
+shortcuts do not change this picker's filter.
+
+**Action menu.** The menu uses the configured layout and shows the selected
+entry as a tree row above the options. Use `j`/`k` or arrows to move, `gg`/`G`
+to jump to the first/last option, and Enter to choose. For an entry other than
+the current leaf, choose **No summary**, **Summarize**, or **Summarize with
+custom prompt** to navigate there. When Pi's
+`branchSummary.skipPrompt` setting is on, **Navigate here** replaces those
+options and runs immediately if it is the only action. Esc from the menu
+reopens the tree with its selection, filter, query, and folds intact. At the
+current leaf, the only possible action is **Jump to message**; if unavailable,
+the tree reports that you are already at that point.
+
+**Jump to message** scrolls without moving the session leaf or changing the
+editor. It is offered only in fullscreen mode for entries on the active branch
+that can be matched unambiguously to a transcript component. This includes live
+messages, tool output, and bash executions when they can be matched. Entries
+hidden by compaction or with ambiguous matches (such as repeated live user text)
+are not offered a jump. After a successful jump, the tree reopens with the jumped
+entry selected and the same filter, query, and folds.
+
+**V1 limits:** Search matches are not highlighted. Esc cannot abort a branch
+summarization once it starts.
 
 ### `custom_footer`
 
@@ -150,6 +225,10 @@ them (project overrides global):
     "enabled": true,
     "layout": "inline",
     "auto_probing": true
+  },
+  "better_session_tree": {
+    "enabled": true,
+    "layout": "inline"
   },
   "custom_footer": {
     "enabled": true,
@@ -231,6 +310,13 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 - **Preview search**: `/` searches rendered text in injection and complete-content previews; Enter confirms, then `n`/`N` moves to the next/previous match with wrap-around. Esc clears while editing. To clear a confirmed filter or search, press `/` then Esc; outside editing, Esc goes back/closes. The Usage block stream itself does not bind `/`.
 - **Copy**: `y` copies the selected injection item's raw text, a group's filter-visible content, a Usage category's chronological entries, the selected Usage block's full text, or the open preview's full raw content. Buffer/free rows have nothing to copy. Clipboard availability depends on the terminal/host; success, empty content, and failures produce a footer notice.
 - **Usage percentages**: `p` switches category percentages between share of the context **window** (default) and estimated context **used**, when either denominator is positive. Used mode omits buffer/free percentages; the summary always uses the window. This is independent of `z` map zoom.
+
+#### `better_session_tree`
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | `boolean` | `false` | Enable the Better Session Tree command and Vim event. |
+| `layout` | `enum` | `inline` | Tree layout: `inline` or centered `overlay`. |
 
 #### `custom_footer`
 
@@ -327,6 +413,8 @@ src/
   extensions/
     auto-session-name/           # the auto_session_name feature
     model-select/                # the model_select feature
+    context-view/                # the context_view feature
+    better-session-tree/         # the better_session_tree feature
     custom-footer/               # the custom_footer feature
 scripts/                         # JSON schema generation
 assets/config.schema.json        # generated config schema

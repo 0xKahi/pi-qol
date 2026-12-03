@@ -1,0 +1,338 @@
+# Spec Delta
+
+## Purpose
+
+Provide an optional, Vim-driven session tree browser that matches Pi's native tree selector for browsing and branching a session, and adds modal search, a floating filter picker, and a jump-to-message view of the active branch.
+
+## ADDED Requirements
+
+### Requirement: Better Session Tree configuration
+The system SHALL expose `better_session_tree.enabled` and `better_session_tree.layout`. `enabled` SHALL default to `false`. `layout` SHALL accept `inline` or `overlay` and default to `inline`. While disabled, the feature SHALL perform no command, event-driven or UI activity.
+
+#### Scenario: Section omitted
+- **WHEN** pi-qol loads configuration without a `better_session_tree` section
+- **THEN** Better Session Tree is disabled
+- **AND THEN** its layout defaults to `inline`
+
+#### Scenario: Feature enabled
+- **WHEN** pi-qol loads configuration with `better_session_tree.enabled` set to `true`
+- **THEN** the `/better-session-tree` command and the Vim event entry point are active
+
+#### Scenario: Invalid layout
+- **WHEN** `better_session_tree.layout` is neither `inline` nor `overlay`
+- **THEN** configuration validation rejects the value
+
+### Requirement: Command activation
+The system SHALL provide an argument-free `/better-session-tree` command that opens the Better Session Tree in TUI mode. It SHALL NOT replace or alter Pi's built-in `/tree` command.
+
+#### Scenario: Command opens the tree
+- **WHEN** an enabled user invokes `/better-session-tree` without arguments in TUI mode and the session has entries
+- **THEN** the Better Session Tree opens with the current leaf selected
+
+#### Scenario: Command receives arguments
+- **WHEN** a user invokes `/better-session-tree` with any non-whitespace argument
+- **THEN** the system reports that the command accepts no arguments and does not open the tree
+
+#### Scenario: Not in TUI mode
+- **WHEN** the command is invoked where custom TUI components are unavailable
+- **THEN** the system reports that the command requires TUI mode and does not open the tree
+
+#### Scenario: Empty session
+- **WHEN** the command is invoked in a session with no entries
+- **THEN** the system reports that there are no entries in the session and does not open the tree
+
+#### Scenario: Feature disabled
+- **WHEN** a user invokes `/better-session-tree` while the feature is disabled
+- **THEN** the system reports that the feature is disabled and does not open the tree
+
+### Requirement: Vim event activation
+The system SHALL listen for `pi.vimKeys.event:pi-qol.better_session_tree` and, when enabled in an interactive session, SHALL open the Better Session Tree with the same behaviour, including branching, as `/better-session-tree`.
+
+#### Scenario: Event opens the tree
+- **WHEN** the event is emitted during an enabled interactive session
+- **THEN** the Better Session Tree opens exactly as if `/better-session-tree` had been invoked
+
+#### Scenario: Navigation from the event before any command use
+- **WHEN** the event opens the tree in a session where `/better-session-tree` has not been invoked yet
+- **AND WHEN** the user chooses a navigation option for an entry
+- **THEN** the session navigates to that entry exactly as it would from the command
+
+#### Scenario: Editor draft is preserved
+- **WHEN** the editor contains unsent text and the event is emitted
+- **THEN** the editor text is unchanged when the tree opens and after it closes without navigating
+- **AND THEN** nothing is added to the transcript, the session or the model context
+
+#### Scenario: Event without eligible context
+- **WHEN** the event is emitted before a session is available or while the feature is disabled
+- **THEN** the system performs no action
+
+### Requirement: Modal presentation
+The tree SHALL open titled `Better Session Tree` using the configured layout: inline in the normal custom-UI flow, or in a centered bordered overlay. Its tree list SHALL show at most half the terminal height, and never fewer than five rows.
+
+#### Scenario: Inline layout
+- **WHEN** the tree opens with layout `inline`
+- **THEN** it renders inline in the normal custom-UI flow
+
+#### Scenario: Overlay layout
+- **WHEN** the tree opens with layout `overlay`
+- **THEN** it renders in a centered bordered overlay
+
+#### Scenario: Small terminal
+- **WHEN** half the terminal height is fewer than five rows
+- **THEN** the tree list still shows five rows
+
+### Requirement: Native tree rendering
+The tree SHALL render session entries as Pi's native tree selector does: indented branch connectors, a marker for entries on the active path, the active branch ordered first, entry labels, and the same per-type entry text (role prefixes, tool summaries, compaction, branch summary, label, title, model and custom entries). The selected row SHALL be visibly highlighted.
+
+#### Scenario: Active path is marked
+- **WHEN** the tree renders a session with several branches
+- **THEN** entries on the root-to-leaf path of the current leaf carry the active-path marker
+- **AND THEN** the active branch is listed before sibling branches
+
+#### Scenario: Labelled entry
+- **WHEN** an entry has a label
+- **THEN** its row shows the label alongside the entry text
+
+### Requirement: Folding
+The user SHALL be able to fold and unfold a branch at the selected entry with `Ctrl+Left` and `Ctrl+Right` in Normal mode, as in the native selector. A folded branch SHALL hide its descendants and show a folded marker.
+
+#### Scenario: Fold a branch
+- **WHEN** the selected entry starts a foldable branch and the user presses `Ctrl+Left` in Normal mode
+- **THEN** its descendants are hidden and the entry shows a folded marker
+
+#### Scenario: Unfold a branch
+- **WHEN** the selected entry is folded and the user presses `Ctrl+Right` in Normal mode
+- **THEN** its descendants are shown again
+
+#### Scenario: Insert mode keeps word motion
+- **WHEN** the search input is in Insert mode and the user presses `Ctrl+Left` or `Ctrl+Right`
+- **THEN** the caret moves by word in the query and folding does not change
+
+### Requirement: Filter modes
+The tree SHALL support the native filter modes `default`, `no-tools`, `user-only`, `labeled-only` and `all` with native semantics. The tree SHALL open with Pi's configured tree filter mode. Changing the filter SHALL clear folds and keep the search query.
+
+#### Scenario: Default filter hides bookkeeping entries
+- **WHEN** the filter is `default`
+- **THEN** label, model-change, thinking-level-change, session-info, context-edit and custom entries are hidden
+
+#### Scenario: User-only filter
+- **WHEN** the filter is `user-only`
+- **THEN** only user message entries are shown
+
+#### Scenario: Filter change keeps the query
+- **WHEN** the user changes the filter while a search query is set
+- **THEN** the query is kept and applied to the new filter's entries
+- **AND THEN** all folds are cleared
+
+### Requirement: Floating filter picker
+`Ctrl+F` SHALL open a floating filter picker above the tree in either input mode, without closing the tree. It SHALL list every filter mode and mark the active one. Its rows SHALL be styled like the model-select picker: an accent `→` cursor and accent text on the highlighted row, and a success-coloured `✓` after the active mode. Picking a mode SHALL apply it and close the picker. The native filter shortcuts and filter cycling SHALL NOT be bound.
+
+#### Scenario: Open the picker
+- **WHEN** the user presses `Ctrl+F` in Normal or Insert mode
+- **THEN** a floating picker appears above the tree, which stays visible behind it
+- **AND THEN** the active filter mode carries the `✓` mark and the `→` cursor starts on it
+
+#### Scenario: Pick a filter
+- **WHEN** the picker is open and the user moves the highlight with `j`/`k`, arrow keys or `Ctrl+J`/`Ctrl+K` and presses Enter
+- **THEN** the highlighted filter mode is applied to the tree and the picker closes
+
+#### Scenario: Dismiss the picker
+- **WHEN** the picker is open and the user presses Esc or `Ctrl+F`
+- **THEN** the picker closes, the filter is unchanged and the tree remains open
+
+#### Scenario: Native filter shortcuts are unbound
+- **WHEN** the user presses a native filter shortcut such as `Ctrl+T`, `Ctrl+U` or `Ctrl+O` in Normal mode
+- **THEN** the filter mode does not change
+
+### Requirement: Mini Vim search input
+The search line SHALL be a Mini Vim input that opens in Normal mode with an empty query and shows its mode. Insert mode SHALL edit the query; Normal mode SHALL accept Vim editing commands. `/` in Normal mode SHALL enter Insert mode.
+
+#### Scenario: Opens in Normal mode
+- **WHEN** the tree opens
+- **THEN** the search input is in Normal mode with an empty query and shows a Normal mode indicator
+
+#### Scenario: Type a query
+- **WHEN** the user presses `i` or `/` in Normal mode and types text
+- **THEN** the typed text becomes the query and the tree is filtered as the query changes
+
+#### Scenario: Leave Insert mode
+- **WHEN** the input is in Insert mode and the user presses Esc
+- **THEN** the input returns to Normal mode, the query is kept and the tree stays open
+
+### Requirement: Native search matching
+The search SHALL match as the native selector does: the query is split on whitespace and an entry matches only if every token is a case-insensitive substring of its searchable text. Matches are not highlighted.
+
+#### Scenario: All tokens must match
+- **WHEN** the query is `fix bug`
+- **THEN** only entries whose searchable text contains both `fix` and `bug`, in any order and case, are shown
+
+#### Scenario: Empty query
+- **WHEN** the query is empty or whitespace
+- **THEN** every entry allowed by the active filter is shown
+
+### Requirement: Selection navigation keys
+In Normal mode `j`/`k` SHALL move the selection down/up. In both modes, arrow keys and `Ctrl+J`/`Ctrl+K` SHALL move it down/up, and `Ctrl+D`/`Ctrl+U` and `PageDown`/`PageUp` SHALL page down/up. In Insert mode these chords SHALL NOT edit the query.
+
+#### Scenario: Normal-mode step
+- **WHEN** the input is in Normal mode and the user presses `j`
+- **THEN** the selection moves to the next visible entry and the query is unchanged
+
+#### Scenario: Insert-mode step
+- **WHEN** the input is in Insert mode and the user presses `Ctrl+J`
+- **THEN** the selection moves to the next visible entry
+- **AND THEN** the query and the input mode are unchanged
+
+#### Scenario: Insert-mode letters type
+- **WHEN** the input is in Insert mode and the user presses `j`
+- **THEN** `j` is added to the query and the selection is re-evaluated against the new query
+
+#### Scenario: Page in Insert mode
+- **WHEN** the input is in Insert mode and the user presses `Ctrl+D`
+- **THEN** the selection moves down one page and no character is deleted from the query
+
+### Requirement: Dismissal
+Esc in Normal mode with no pending Vim command SHALL close the tree without changing the session, whether or not a query is set.
+
+#### Scenario: Close from Normal mode
+- **WHEN** the input is in Normal mode with a query set and the user presses Esc
+- **THEN** the tree closes and the session leaf is unchanged
+
+#### Scenario: Esc cancels a pending command
+- **WHEN** the input is in Normal mode with a pending Vim command and the user presses Esc
+- **THEN** the pending command is cancelled and the tree stays open
+
+### Requirement: Entry actions
+In Normal mode, `Shift+L` SHALL edit the selected entry's label and `Shift+T` SHALL toggle label timestamps, as in the native selector. In both modes `Ctrl+X` SHALL copy the selected entry's text to the clipboard.
+
+#### Scenario: Edit a label
+- **WHEN** the user presses `Shift+L` in Normal mode, enters a label and confirms
+- **THEN** the selected entry's label is saved to the session and shown in its row
+
+#### Scenario: Clear a label
+- **WHEN** the user edits a label and confirms an empty value
+- **THEN** the entry's label is removed
+
+#### Scenario: Copy an entry
+- **WHEN** the user presses `Ctrl+X` in Normal or Insert mode
+- **THEN** the selected entry's text is copied to the clipboard and the tree stays open
+
+#### Scenario: Shift letters type in Insert mode
+- **WHEN** the input is in Insert mode and the user presses `Shift+L`
+- **THEN** `L` is added to the query and no label editor opens
+
+### Requirement: Entry action menu
+Enter SHALL close the tree and show a menu for the selected entry, using the configured layout. Above the options, the menu SHALL show the selected entry rendered as its tree row (same role colours, labels and truncated text). The menu SHALL offer native navigation options for any entry other than the current leaf, and Jump to message when eligible. `j`/`k` and arrows SHALL move the cursor, `gg` and `G` SHALL move it to the first and last option, Enter SHALL choose, and Esc SHALL reopen the tree with the same selection, filter and query.
+
+#### Scenario: Menu shows the selected entry
+- **WHEN** the menu opens for an entry
+- **THEN** the entry is shown above the options exactly as its tree row text, colours and truncation
+
+#### Scenario: Jump to first and last option
+- **WHEN** the menu is open and the user presses `G`, then `gg`
+- **THEN** the cursor moves to the last option, then to the first option
+
+#### Scenario: Menu for another entry
+- **WHEN** the user presses Enter on an entry that is not the current leaf
+- **THEN** the menu offers `No summary`, `Summarize` and `Summarize with custom prompt`
+- **AND THEN** it also offers `Jump to message` when that entry is eligible
+
+#### Scenario: Current leaf with jump available
+- **WHEN** the user presses Enter on the current leaf and it is eligible for Jump to message
+- **THEN** the menu offers only `Jump to message`
+
+#### Scenario: Current leaf without jump
+- **WHEN** the user presses Enter on the current leaf and it is not eligible for Jump to message
+- **THEN** no menu is shown and the system reports that the session is already at this point
+
+#### Scenario: Cancel the menu
+- **WHEN** the user presses Esc on the menu
+- **THEN** the tree reopens with the same entry selected, the same filter and the same query
+
+### Requirement: Branch summary preference
+When Pi's branch-summary skip-prompt setting is on, the navigation options SHALL collapse to one option that navigates without a summary. If that is the only option, the system SHALL navigate immediately without showing a menu.
+
+#### Scenario: Skip prompt without jump
+- **WHEN** the skip-prompt setting is on and the user presses Enter on a non-leaf entry not eligible for Jump to message
+- **THEN** the session navigates to that entry without a summary and without showing a menu
+
+#### Scenario: Skip prompt with jump
+- **WHEN** the skip-prompt setting is on and the selected non-leaf entry is eligible for Jump to message
+- **THEN** the menu offers `Navigate here` and `Jump to message`
+
+### Requirement: Tree navigation
+Choosing a navigation option SHALL navigate the session to the entry as Pi's native tree does: stop an active response first, optionally summarize the abandoned branch, set the leaf and refresh the transcript. Selecting a user message SHALL put its text in an empty editor.
+
+#### Scenario: Navigate without a summary
+- **WHEN** the user chooses `No summary` for an assistant entry
+- **THEN** that entry becomes the session leaf and the transcript shows the new active path
+
+#### Scenario: Navigate with a custom summary prompt
+- **WHEN** the user chooses `Summarize with custom prompt` and submits instructions
+- **THEN** the abandoned branch is summarized using those instructions before navigating
+
+#### Scenario: Cancel custom instructions
+- **WHEN** the user cancels the custom instructions editor
+- **THEN** the action menu is shown again for the same entry
+
+#### Scenario: Select a user message
+- **WHEN** the user navigates to a user message while the editor is empty
+- **THEN** the leaf moves to that message's parent and the editor contains the message text
+
+#### Scenario: Navigate while streaming
+- **WHEN** the user commits to a navigation option while the agent is responding
+- **THEN** the response is stopped before the session navigates
+
+### Requirement: Jump to message eligibility
+Jump to message SHALL be offered only in fullscreen TUI mode, and only for an entry on the active path whose transcript component can be located unambiguously. User, assistant, custom, compaction and branch-summary messages, tool results (located by tool call id) and bash executions are eligible. Entries on other branches, hidden by compaction, or with no own transcript component are never eligible. When a component cannot be matched unambiguously (for example a live user message whose text repeats), the entry is not eligible.
+
+#### Scenario: Regular TUI mode
+- **WHEN** Pi runs in regular (non-fullscreen) TUI mode
+- **THEN** the menu never offers Jump to message
+
+#### Scenario: Entry on another branch
+- **WHEN** the selected entry is not on the active path
+- **THEN** the menu does not offer Jump to message
+
+#### Scenario: Message on the active path in fullscreen
+- **WHEN** Pi runs in fullscreen mode and the selected entry is a message shown in the transcript that was rendered from the session
+- **THEN** the menu offers Jump to message
+
+#### Scenario: Tool output
+- **WHEN** Pi runs in fullscreen mode and the selected entry is a tool result on the active path shown in the transcript
+- **THEN** the menu offers Jump to message, which scrolls to that tool's output
+
+#### Scenario: Ambiguous live message
+- **WHEN** the selected entry's transcript component cannot be matched unambiguously
+- **THEN** the menu does not offer Jump to message and the other options keep working
+
+#### Scenario: Transcript cannot be located
+- **WHEN** the transcript or the entry's message cannot be located in the running TUI
+- **THEN** the menu does not offer Jump to message and the other options keep working
+
+### Requirement: Jump to message
+Choosing Jump to message SHALL scroll the fullscreen transcript so the entry's message starts at the top of the viewport, or as close as scrolling allows. It SHALL NOT change the session leaf, the editor or the transcript content.
+
+#### Scenario: Jump to an earlier message
+- **WHEN** the user chooses Jump to message for an earlier message on the active path
+- **THEN** the menu closes and the transcript scrolls so that message starts at the top of the viewport
+- **AND THEN** the tree reopens with that entry selected and the same filter and query
+- **AND THEN** the session leaf and editor content are unchanged
+
+#### Scenario: Jump near the end
+- **WHEN** the target message is too close to the end of the transcript to reach the top of the viewport
+- **THEN** the transcript scrolls as far as it can with the message visible
+
+#### Scenario: Message disappears before the jump
+- **WHEN** the target message can no longer be located when Jump to message runs
+- **THEN** the system reports that the message could not be located and the transcript does not scroll
+
+### Requirement: Mode-aware key hints
+The tree SHALL show a help footer whose hints reflect the current input mode, including Normal-only keys while in Normal mode and the Insert-mode navigation chords while in Insert mode.
+
+#### Scenario: Normal-mode hints
+- **WHEN** the input is in Normal mode
+- **THEN** the footer shows hints for `j/k`, entering Insert mode, `Ctrl+F` filters and Esc to close
+
+#### Scenario: Insert-mode hints
+- **WHEN** the input is in Insert mode
+- **THEN** the footer shows hints for `Ctrl+J/Ctrl+K` navigation, `Ctrl+F` filters and Esc to return to Normal mode

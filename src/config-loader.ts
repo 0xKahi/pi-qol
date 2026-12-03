@@ -32,6 +32,10 @@ export class ConfigLoader {
     return this.config.context_view;
   }
 
+  getBetterSessionTreeConfig(): Config['better_session_tree'] {
+    return this.config.better_session_tree;
+  }
+
   getWorkmux(): Config['workmux'] {
     return this.config.workmux;
   }

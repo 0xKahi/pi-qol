@@ -1,0 +1,18 @@
+import z from 'zod';
+
+const BetterSessionTreeLayoutSchema = z.enum(['inline', 'overlay']);
+export type BetterSessionTreeLayout = z.infer<typeof BetterSessionTreeLayoutSchema>;
+
+export const BetterSessionTreeConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  layout: BetterSessionTreeLayoutSchema.default('inline'),
+});
+export type BetterSessionTreeConfig = z.infer<typeof BetterSessionTreeConfigSchema>;
+
+export const DEFAULT_BETTER_SESSION_TREE_CONFIG = BetterSessionTreeConfigSchema.parse({});
+
+export const PartialBetterSessionTreeConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  layout: BetterSessionTreeLayoutSchema.optional(),
+});
+export type PartialBetterSessionTreeConfig = z.infer<typeof PartialBetterSessionTreeConfigSchema>;

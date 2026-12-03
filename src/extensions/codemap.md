@@ -9,6 +9,7 @@ Current features:
 - `auto-session-name` – automatically generates and applies a concise session title from the user’s first message.
 - `model-select` – provides an interactive `/select-model` command (and cross-extension activation hook) for choosing models from the registry with permanent Favourites, ordered custom groups, fuzzy search, provider filtering, and inline or overlay layout.
 - `context-view` – captures model context contributions and displays Usage/Injections in a bounded half-height tabbed interface with configurable inline or overlay presentation, opened by command or Vim event.
+- [`better-session-tree`](better-session-tree/codemap.md) – adds `/better-session-tree` and a Vim event for browsing, filtering, folding, labeling, navigating, and jumping to eligible messages.
 - `custom-footer` – replaces the TUI footer with a richer status bar showing cwd, git branch, session name, model, token/cost usage, context-window usage, and subscription usage.
 
 ---
@@ -127,7 +128,23 @@ The registration function wires three `ExtensionAPI` events:
 
 ---
 
-### 4. `custom-footer`
+### 4. `better-session-tree`
+
+#### Event / lifecycle registration
+
+`registerBetterSessionTree(pi, configLoader)` caches the latest context on `session_start` and registers the argument-free `/better-session-tree` command and Vim event once enabled. The event checks whether the command is available and dispatches it with `pi.sendUserMessage`, so the same command context is available for navigation.
+
+#### Data & control flow
+
+1. The command guards config, UI, arguments, and session entries, then opens a single-tab tree through the shared modal presenter.
+2. The model projects the session tree into searchable, foldable rows. Mini Vim handles the query, and a floating picker changes the filter without closing the tree.
+3. The action menu previews the selected tree row and offers navigation through `ctx.navigateTree` or a jump to an unambiguous fullscreen transcript match. Esc and successful jumps restore the tree snapshot.
+
+See the [feature map](better-session-tree/codemap.md) for module roles and jump constraints.
+
+---
+
+### 5. `custom-footer`
 
 #### Context view
 
@@ -163,14 +180,14 @@ The registration function wires three `ExtensionAPI` events:
 
 ## Cross-Cutting Design Patterns
 
-- **Registration function pattern**: each module exports a single `register*` function that takes `ExtensionAPI` and a `{ config: ConfigLoader }` dependency object. `src/index.ts` calls all four registration functions after initializing configuration.
+- **Registration function pattern**: each module exports a `register*` function that takes `ExtensionAPI` and the shared `ConfigLoader` (directly or in a dependency object). `src/index.ts` wires each feature and config initialization.
 - **Event-driven lifecycle wiring**: registration is non-blocking; actual work is triggered by Pi runtime events (`session_start`, `session_shutdown`, `before_agent_start`, `input`, `turn_start`, `message_start`, `message_end`, `context`, `agent_settled`).
-- **Lazy / once-only activation**: `model-select`, `context-view`, and `custom-footer` use guard flags (`modelSelectRegistered`, `registered`, `installed`) to ensure handlers or UI components are registered only once per process.
-- **Command registration**: `model-select` and `context-view` register slash commands via `pi.registerCommand` and defer work to async handlers.
-- **TUI component pattern**: `custom-footer` and the two dialogs construct Pi TUI components that render on every frame and participate in focus/input routing.
+- **Lazy / once-only activation**: `model-select`, `context-view`, `better-session-tree`, and `custom-footer` use guard flags to register handlers or UI components once per process.
+- **Command registration**: `model-select`, `context-view`, and `better-session-tree` register slash commands via `pi.registerCommand` and defer work to async handlers.
+- **TUI component pattern**: `custom-footer` and the feature dialogs construct Pi TUI components that participate in frame rendering and focus/input routing.
 - **Guard classes**: `auto-session-name/guards.ts` isolates predicate logic (session name already set, child session, first user turn) for easy testing and readable early returns.
 - **Pure helpers / formatters**: `model-formatter.ts`, `token-stats.ts`, `model-lists.ts`, `prompt.ts`, `measure.ts`, and `usage.ts` keep transformation and rendering logic free of side effects.
-- **Cross-extension event bus**: `model-select` and `context-view` listen on dedicated `pi.events` channels so other extensions can open their interfaces without invoking slash commands directly.
+- **Cross-extension event bus**: `model-select`, `context-view`, and `better-session-tree` listen on dedicated `pi.events` channels. Better Session Tree dispatches its command to obtain the context needed for navigation.
 - **Abortable async work**: `auto-session-name` keeps an `AbortController` and cancels in-flight title generation on `session_shutdown` or a new `before_agent_start`.
 
 ## Data & Control Flow
@@ -200,7 +217,11 @@ The registration function wires three `ExtensionAPI` events:
    - `/context-view` and `pi.vimKeys.event:pi-qol.context_view` share data preparation and open a bounded half-height Usage-first interface through the shared presenter using the configured inline or overlay layout.
    - The dialog retains Usage/Injections child state and routes Tab plus Vim navigation (`j/k`, `Ctrl+u/d`, `gg/G`).
 
-5. **custom-footer flow**
+5. **better-session-tree flow**
+   - On command or guarded Vim event dispatch, opens a tree dialog using the configured layout and Pi's filter preference.
+   - Tracks selection and view state, then navigates or jumps from the action menu. Cancellation and successful jumps restore the tree snapshot.
+
+6. **custom-footer flow**
    - On `session_start`, installs a `CustomFooterComponent` factory via `ctx.ui.setFooter`.
    - Each render reads from `ExtensionContext` (cwd, session name, model, context usage, entries), `FooterDataProvider` (git branch, extension statuses, available providers), and a cached `SubscriptionUsageManager`.
    - The component builds and truncates lines to the available terminal width and requests re-renders via `tui.requestRender()` when branch changes or subscription usage updates.
@@ -210,10 +231,10 @@ The registration function wires three `ExtensionAPI` events:
 - **`@earendil-works/pi-coding-agent`** – `ExtensionAPI`, `ExtensionContext`, `ExtensionCommandContext`, events, commands, session manager, and UI notifications.
 - **`@earendil-works/pi-ai`** – model types (`Model`, `Api`), `completeSimple`, `getSupportedThinkingLevels`, and `modelsAreEqual`.
 - **`@earendil-works/pi-tui`** – `Component`, `Focusable`, `Input`, `TUI`, `Theme`, `KeybindingsManager`, and width helpers.
-- **`src/config-loader.ts`** – shared `ConfigLoader` used by all four registration functions for feature flags and section config.
+- **`src/config-loader.ts`** – shared `ConfigLoader` used by feature registration functions for feature flags and section config.
 - **`src/utils/model-resolver.util.ts`** – resolves provider/model/auth configuration for `auto-session-name`.
 - **`src/libs/subscription-usage/`** – `SubscriptionUsageApi` and provider-specific strategies used by the footer to fetch OAuth subscription usage.
-- **`src/constants.ts` / `piVimKeyEventId`** – generates the cross-extension event ids consumed by `model-select` and `context-view`.
+- **`src/constants.ts` / `piVimKeyEventId`** – generates the cross-extension event ids consumed by `model-select`, `context-view`, and `better-session-tree`.
 - **`src/index.ts`** – orchestrates config initialization and calls each `register*` function in a fixed order.
 - **`@0xkahi/cli-dye`** – truecolor ANSI styling used by the custom footer.
 

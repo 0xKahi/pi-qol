@@ -8,6 +8,7 @@ const SUB_EXTENSION_IDS = {
   model_select: 'model_select',
   custom_footer: 'custom_footer',
   context_view: 'context_view',
+  better_session_tree: 'better_session_tree',
 } as const;
 
 export type SubExtentionIds = ObjectValues<typeof SUB_EXTENSION_IDS>;

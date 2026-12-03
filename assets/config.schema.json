@@ -299,6 +299,27 @@
         }
       }
     },
+    "better_session_tree": {
+      "default": {
+        "enabled": false,
+        "layout": "inline"
+      },
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "layout": {
+          "default": "inline",
+          "type": "string",
+          "enum": [
+            "inline",
+            "overlay"
+          ]
+        }
+      }
+    },
     "workmux": {
       "default": {
         "enabled": false
