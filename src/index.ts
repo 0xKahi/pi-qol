@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { ConfigLoader } from './config-loader';
 import { registerAutoSessionName } from './extensions/auto-session-name';
+import { registerBetterSessionTree } from './extensions/better-session-tree';
 import { registerContextView } from './extensions/context-view';
 import { registerCustomFooter } from './extensions/custom-footer';
 import { registerModelSelect } from './extensions/model-select';
@@ -22,5 +23,6 @@ export default function (pi: ExtensionAPI) {
   registerModelSelect(pi, { config, usageCache });
   registerCustomFooter(pi, { config, usageCache });
   registerContextView(pi, { config });
+  registerBetterSessionTree(pi, config);
   registerWorkmux(pi, { config });
 }
