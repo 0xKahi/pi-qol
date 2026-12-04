@@ -1,4 +1,4 @@
-import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import type { ExtensionContext, SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { TUI } from '@earendil-works/pi-tui';
 
 // Private Pi 1.7.0 layout protocol. Keep host shape assumptions in this adapter.
@@ -25,6 +25,15 @@ export interface TranscriptJumpTarget {
   entry?: SessionEntry;
   /** Active, compaction-aware path in transcript order. Required for bash ordinals. */
   pathEntries?: readonly SessionEntry[];
+}
+
+type ReadonlySessionManager = ExtensionContext['sessionManager'];
+
+export function readJumpTarget(
+  sessionManager: Pick<ReadonlySessionManager, 'getEntry' | 'buildContextEntries'>,
+  entryId: string,
+): TranscriptJumpTarget {
+  return { entryId, entry: sessionManager.getEntry(entryId), pathEntries: sessionManager.buildContextEntries() };
 }
 
 interface TranscriptComponent {

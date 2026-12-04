@@ -102,28 +102,35 @@ add this to its config, replacing `<key>` with the desired key or sequence:
 | Mode | Key | Action |
 | --- | --- | --- |
 | Both | `↑` / `↓`, `Ctrl+K` / `Ctrl+J` | Move selection up/down; wraps. |
-| Both | `PageUp` / `PageDown`, `Ctrl+U` / `Ctrl+D` | Page up/down; wraps. |
-| Both | `Ctrl+F` | Open the filter picker. |
+| Both | `Ctrl+U` / `Ctrl+D` | Page the tree up/down; wraps. |
+| Both | `PgUp` / `PgDn` | Page the tree up/down; in inline fullscreen, scroll the transcript instead. |
 | Both | `Ctrl+X` | Copy the selected entry's text; the tree stays open. |
 | Both | Enter | Open the action menu for the selected entry. |
 | Normal | `k` / `j` | Move selection up/down. |
+| Normal | `gg` / `G` | Select the first/last visible entry without moving the query caret. |
+| Normal | `<leader>j` (Space, `j`) | Jump to the selected message in the fullscreen transcript without closing the tree. |
+| Normal | `<leader>of` (Space, `o`, `f`) | Open the filter picker. |
 | Normal | `i` or `/` | Enter Insert mode. Other Vim editing keys act on the query. |
 | Normal | `Ctrl+Left` / `Ctrl+Right` | Fold/unfold the selected branch, or move to the previous/next branch segment. |
 | Normal | `Shift+L` / `Shift+T` | Edit the label / toggle label timestamps. Save a label with Enter (empty clears it); Esc cancels. |
 | Normal | Esc | Close without navigating. If a Vim command is pending, cancel it instead. |
+| Normal | `q` | Close without navigating. A pending Vim command (such as `f` or `r`) takes `q` as its argument instead. |
 | Insert | Typing, `Ctrl+Left` / `Ctrl+Right` | Edit the query or move the caret by word. |
 | Insert | Esc | Return to Normal with the query intact. |
+
+In Normal mode, Space starts a leader chord and does not move the query caret.
 
 In terminals that send LF for Enter, the tree treats LF as `Ctrl+J`. Use an
 Enter binding that sends CR or a distinct encoded Enter to confirm.
 
 **Filter picker.** The tree starts with Pi's configured tree filter.
-`Ctrl+F` opens a picker above the tree with `default`, `no-tools`, `user-only`,
-`labeled-only`, and `all`. An accent `→` and accent text highlight the cursor
-row, and a success-coloured `✓` marks the active mode. Use `j`/`k`, arrows, or
+In Normal mode, press Space, `o`, then `f` to open a picker above the tree with
+`default`, `no-tools`, `user-only`, `labeled-only`, and `all`. An accent `→`
+and accent text highlight the cursor row, and a success-coloured `✓` marks the
+active mode. Use `j`/`k`, arrows, or
 `Ctrl+J`/`Ctrl+K` to move; Enter applies the highlighted mode, clears folds,
 and keeps the query.
-Esc or `Ctrl+F` closes the picker without applying. Native `/tree` filter
+Esc closes the picker without applying. Native `/tree` filter
 shortcuts do not change this picker's filter.
 
 **Action menu.** The menu uses the configured layout and shows the selected
@@ -142,8 +149,11 @@ editor. It is offered only in fullscreen mode for entries on the active branch
 that can be matched unambiguously to a transcript component. This includes live
 messages, tool output, and bash executions when they can be matched. Entries
 hidden by compaction or with ambiguous matches (such as repeated live user text)
-are not offered a jump. After a successful jump, the tree reopens with the jumped
-entry selected and the same filter, query, and folds.
+are not eligible. In Normal mode, `<leader>j` (Space, `j`) jumps in place in
+both inline and overlay layouts, keeping the tree open with the same selection,
+filter, and query. If a jump is unavailable, the tree shows a notice and stays
+open. A successful jump from the action menu instead reopens the tree with the
+jumped entry selected and the same filter, query, and folds.
 
 **V1 limits:** Search matches are not highlighted. Esc cannot abort a branch
 summarization once it starts.

@@ -3,6 +3,7 @@ import { matchesKey, type TUI } from '@earendil-works/pi-tui';
 import { ModalDialog, type ModalLayout, PiKeybindingsScheme, presentModal } from '../../libs/modal';
 import { FilterPicker } from './filter-picker';
 import { LabelEditor } from './label-editor';
+import * as transcriptJump from './transcript-jump';
 import { buildTreeModel, type FilterMode, getEntryCopyText } from './tree-model';
 import { TreeTab } from './tree-tab';
 import { createTreeVimControl } from './tree-vim-control';
@@ -29,8 +30,8 @@ export interface OpenTreeDialogOptions {
 type Clipboard = (text: string) => void | Promise<void>;
 type Result = TreeDialogSelection | undefined;
 
-/** Injectable variant for tests and hosts with their own clipboard service. */
-export function createTreeDialogOpener(clipboard: Clipboard): typeof openTreeDialog {
+/** Injectable variant for tests and hosts with their own clipboard or transcript jump service. */
+export function createTreeDialogOpener(clipboard: Clipboard, jump: Pick<typeof transcriptJump, 'scrollTo'> = transcriptJump): typeof openTreeDialog {
   return (pi, ctx, { layout, initialFilter, snapshot }) =>
     presentModal<Result>(ctx.ui, layout, (tui, theme, keybindings, done, frame) => {
       const readModel = () =>
@@ -68,6 +69,13 @@ export function createTreeDialogOpener(clipboard: Clipboard): typeof openTreeDia
           closePicker,
         );
         pickerHandle = tui.showOverlay(picker, { anchor: 'center', width: 32 });
+      }
+
+      function jumpSelected() {
+        const row = tab.selectedRow;
+        if (row && !jump.scrollTo(tui, transcriptJump.readJumpTarget(ctx.sessionManager, row.id))) {
+          dialog.showNotice('Cannot jump to this message', 'warning', 3000);
+        }
       }
 
       function editLabel() {
@@ -119,6 +127,7 @@ export function createTreeDialogOpener(clipboard: Clipboard): typeof openTreeDia
         onSubmit: () => dialog.confirmActive(),
         actions: {
           move: action => tab.handleNavigation(action),
+          jump: jumpSelected,
           openFilters,
           copy: () => void copySelected(),
           fold: direction => tab.fold(direction),

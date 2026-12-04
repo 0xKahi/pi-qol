@@ -2,6 +2,7 @@ import { type ExtensionAPI, type ExtensionCommandContext, SettingsManager } from
 import type { ModalLayout } from '../../libs/modal';
 import type { openActionMenu } from './action-menu';
 import * as transcriptJump from './transcript-jump';
+import { readJumpTarget } from './transcript-jump';
 import type { openTreeDialog, TreeSnapshot } from './tree-dialog';
 import { FILTER_MODES, type FilterMode } from './tree-model';
 
@@ -35,10 +36,6 @@ function readTreeSettings(cwd: string): TreeSettings {
   };
 }
 
-function readJumpTarget(ctx: ExtensionCommandContext, entryId: string): transcriptJump.TranscriptJumpTarget {
-  return { entryId, entry: ctx.sessionManager.getEntry(entryId), pathEntries: ctx.sessionManager.buildContextEntries() };
-}
-
 export async function runBetterSessionTree({
   pi,
   ctx,
@@ -61,7 +58,7 @@ export async function runBetterSessionTree({
       const canNavigate = entryId !== ctx.sessionManager.getLeafId();
       const offerSummary = canNavigate && !skipPrompt;
       const options = offerSummary ? [NO_SUMMARY, SUMMARIZE, CUSTOM_SUMMARY] : canNavigate ? [NAVIGATE] : [];
-      if (jump.canJump(tui, readJumpTarget(ctx, entryId))) options.push(JUMP);
+      if (jump.canJump(tui, readJumpTarget(ctx.sessionManager, entryId))) options.push(JUMP);
       if (options.length === 0) {
         ctx.ui.notify('Already at this point', 'info');
         return;
@@ -75,7 +72,7 @@ export async function runBetterSessionTree({
         if (choice === undefined) break; // Esc reopens the tree from the snapshot.
         if (!options.includes(choice)) return;
         if (choice === JUMP) {
-          if (jump.scrollTo(tui, readJumpTarget(ctx, entryId))) snapshot = { ...snapshot, selectedId: entryId };
+          if (jump.scrollTo(tui, readJumpTarget(ctx.sessionManager, entryId))) snapshot = { ...snapshot, selectedId: entryId };
           else ctx.ui.notify('Could not locate the message in the transcript', 'warning');
           break;
         }

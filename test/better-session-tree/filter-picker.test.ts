@@ -49,11 +49,22 @@ test.each([
   expect(apply).toHaveBeenCalledWith(filter);
 });
 
-test.each(['\x1b', '\x06'])('dismisses for %j without applying', key => {
+test('dismisses on Esc without applying', () => {
   const apply = mock((_filter: FilterMode) => {});
   const dismiss = mock(() => {});
   const picker = new FilterPicker(theme, 'all', apply, dismiss);
-  picker.handleInput(key);
+  picker.handleInput('\x1b');
   expect(dismiss).toHaveBeenCalledTimes(1);
   expect(apply).not.toHaveBeenCalled();
+});
+
+test('Ctrl+F neither dismisses nor applies', () => {
+  const apply = mock((_filter: FilterMode) => {});
+  const dismiss = mock(() => {});
+  const picker = new FilterPicker(theme, 'all', apply, dismiss);
+  const before = picker.render(32);
+  picker.handleInput('\x06');
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(apply).not.toHaveBeenCalled();
+  expect(picker.render(32)).toEqual(before);
 });

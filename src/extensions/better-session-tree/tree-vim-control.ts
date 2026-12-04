@@ -3,10 +3,11 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { matchesKey, type TUI } from '@earendil-works/pi-tui';
 import type { Hint, ModalFilterControl, NavigationAction } from '../../libs/modal';
 
-type Move = Extract<NavigationAction, 'step-forward' | 'step-back' | 'page-forward' | 'page-back'>;
+type Move = Extract<NavigationAction, 'step-forward' | 'step-back' | 'page-forward' | 'page-back' | 'first' | 'last'>;
 
 export interface TreeVimActions {
   move(action: Move): void;
+  jump(): void;
   openFilters(): void;
   copy(): void;
   fold(direction: 'up' | 'down'): void;
@@ -54,11 +55,11 @@ export class TreeVimControl implements ModalFilterControl {
     else if (matchesKey(data, 'ctrl+k') || matchesKey(data, 'up')) this.actions.move('step-back');
     else if (matchesKey(data, 'ctrl+d') || matchesKey(data, 'pageDown')) this.actions.move('page-forward');
     else if (matchesKey(data, 'ctrl+u') || matchesKey(data, 'pageUp')) this.actions.move('page-back');
-    else if (matchesKey(data, 'ctrl+f')) this.actions.openFilters();
     else if (matchesKey(data, 'ctrl+x')) this.actions.copy();
     else if (this.input.getMode() === 'normal') {
       if (matchesKey(data, 'ctrl+left')) this.actions.fold('up');
       else if (matchesKey(data, 'ctrl+right')) this.actions.fold('down');
+      else if ((data === 'G' || matchesKey(data, 'shift+g')) && this.input.getPendingKey() === null) this.actions.move('last');
       else if (data === 'L' || matchesKey(data, 'shift+l')) this.actions.editLabel();
       else if (data === 'T' || matchesKey(data, 'shift+t')) this.actions.toggleTimestamps();
       else if (matchesKey(data, '/')) this.input.setMode('insert');
@@ -71,6 +72,7 @@ export class TreeVimControl implements ModalFilterControl {
     if (this.input.getMode() !== 'normal') return undefined;
     if (matchesKey(data, 'j')) return 'step-forward';
     if (matchesKey(data, 'k')) return 'step-back';
+    if (matchesKey(data, 'q')) return 'dismiss';
     return undefined;
   }
 
@@ -79,9 +81,12 @@ export class TreeVimControl implements ModalFilterControl {
       case 'normal':
         return [
           ['j/k', 'Navigate'],
+          ['gg/G', 'Top/Bottom'],
           ['i or /', 'Insert'],
-          ['Ctrl+F', 'Filters'],
+          ['␣j', 'Jump'],
+          ['␣of', 'Filters'],
           ['Esc', 'Close'],
+          ['q', 'Quit'],
           ['Enter', 'Select'],
           ['Ctrl+Left/Right', 'Fold'],
           ['Shift+L', 'Label'],
@@ -91,7 +96,6 @@ export class TreeVimControl implements ModalFilterControl {
       case 'insert':
         return [
           ['Ctrl+J/Ctrl+K', 'Navigate'],
-          ['Ctrl+F', 'Filters'],
           ['Esc', 'Normal'],
           ['Enter', 'Select'],
           ['Ctrl+X', 'Copy'],
@@ -109,7 +113,18 @@ export function createTreeVimControl(
 ): TreeVimControl {
   const factory = PiMiniVim.create({ tui, theme, cwd: options.cwd });
   return new TreeVimControl(
-    factory.createInput({ modePrefix: true, initialText: options.query, onChange: options.onChange, onSubmit: options.onSubmit }),
+    factory.createInput({
+      modePrefix: true,
+      initialText: options.query,
+      onChange: options.onChange,
+      onSubmit: options.onSubmit,
+      keybinds: { '<leader>j': options.actions.jump, '<leader>of': options.actions.openFilters },
+      interceptNormalSequence: ({ leader, seqKey }) => {
+        if (leader !== 'g' || seqKey !== 'g') return false;
+        options.actions.move('first');
+        return true;
+      },
+    }),
     options.actions,
   );
 }
