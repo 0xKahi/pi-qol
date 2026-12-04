@@ -21,7 +21,7 @@ export class FilterPicker implements Component, Focusable {
   handleInput(data: string): void {
     if (matchesKey(data, 'j') || matchesKey(data, 'down') || matchesKey(data, 'ctrl+j')) this.navigation.moveBy(1);
     else if (matchesKey(data, 'k') || matchesKey(data, 'up') || matchesKey(data, 'ctrl+k')) this.navigation.moveBy(-1);
-    else if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+f')) this.onDismiss();
+    else if (matchesKey(data, 'escape')) this.onDismiss();
     else if (matchesKey(data, 'enter')) this.onApply(FILTER_MODES[this.navigation.selected] ?? this.active);
   }
 

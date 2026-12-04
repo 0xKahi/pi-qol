@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { stripVTControlCharacters } from 'node:util';
 import { MiniVimInput } from '@0xkahi/pi-vim-keys/mini';
-import { isKittyProtocolActive, setKittyProtocolActive, type TUI } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, isKittyProtocolActive, setKittyProtocolActive, type TUI } from '@earendil-works/pi-tui';
 import { createTreeVimControl, type TreeVimActions } from '../../src/extensions/better-session-tree/tree-vim-control';
 import { ModalDialog, type NavigationAction } from '../../src/libs/modal';
 import { fakeTui, isolateConfig, KEY, realKeybindings, theme } from '../model-select/support';
@@ -23,7 +23,12 @@ function open(query = '') {
   const results: string[] = [];
   const callbacks: TreeVimActions = {
     move: action => actions.push(action),
-    openFilters: () => actions.push('filters'),
+    jump: () => {
+      actions.push('jump');
+    },
+    openFilters: () => {
+      actions.push('filters');
+    },
     copy: () => actions.push('copy'),
     fold: direction => actions.push(`fold-${direction}`),
     editLabel: () => actions.push('label'),
@@ -106,9 +111,9 @@ test('Insert Ctrl+Left moves the caret, not the fold; Normal-only keys act after
 
 test('the reserved chords and arrows act in both modes', () => {
   const { send, actions, control, results } = open('text');
-  const keys = ['\n', '\x0b', KEY.down, KEY.up, ctrlF, ctrlX];
+  const keys = ['\n', '\x0b', KEY.down, KEY.up, ctrlX];
   send(...keys, 'i', ...keys);
-  const expected = ['step-forward', 'step-back', 'step-forward', 'step-back', 'filters', 'copy'];
+  const expected = ['step-forward', 'step-back', 'step-forward', 'step-back', 'copy'];
   expect(actions).toEqual([...expected, ...expected]);
   expect(control.getValue()).toBe('text');
   expect(results).toEqual([]);
@@ -130,6 +135,100 @@ test('Kitty-encoded Ctrl+J/K navigate in Insert without intercepting Enter', () 
   }
 });
 
+test.each([
+  [['g', 'g'], 'first'],
+  [['G'], 'last'],
+  [['\x1b[103;2u'], 'last'],
+] as const)('Normal %j moves the selection without changing the query or caret', (keys, move) => {
+  const { send, control, actions, queries } = open('abcGdef');
+  send('0', 'l');
+  const before = control.render(40);
+  expect(before[0]).toContain(CURSOR_MARKER);
+  send(...keys);
+  expect(actions).toEqual([move]);
+  expect(control.render(40)).toEqual(before);
+  expect(control.getValue()).toBe('abcGdef');
+  expect(queries).toEqual(['abcGdef']);
+});
+
+test('G completes f on the query rather than moving the selection', () => {
+  const { send, actions, control } = open('abcGdef');
+  send('0', 'f', 'G', 'x');
+  expect(actions).toEqual([]);
+  expect(control.getValue()).toBe('abcdef');
+});
+
+test('Insert g and G type into the query', () => {
+  const { send, actions, control } = open();
+  send('i', 'g', 'G');
+  expect(actions).toEqual([]);
+  expect(control.getValue()).toBe('gG');
+});
+
+test('Normal Space j jumps once instead of stepping forward', () => {
+  const { send, actions, results } = open();
+  send(' ', 'j');
+  expect(actions).toEqual(['jump']);
+  expect(results).toEqual([]);
+});
+
+test('Normal q closes; Insert q types; pending f takes q as its argument', () => {
+  const pending = open('text');
+  pending.send('f', 'q');
+  expect(pending.results).toEqual([]);
+  pending.send('i', 'q');
+  expect(pending.results).toEqual([]);
+  expect(pending.control.getValue()).toContain('q');
+  pending.send(KEY.esc, 'q');
+  expect(pending.results).toEqual(['dismiss']);
+});
+
+test('Esc cancels a pending Space chord without closing', () => {
+  const { send, actions, results } = open();
+  send(' ', KEY.esc);
+  expect(results).toEqual([]);
+  send('j');
+  expect(actions).toEqual(['step-forward']);
+  send(KEY.esc);
+  expect(results).toEqual(['dismiss']);
+});
+
+test('Unbound Space k cancels the chord without moving the selection or query caret', () => {
+  const { send, actions, control } = open('text');
+  send('0');
+  const before = control.render(40);
+  send(' ', 'k');
+  expect(actions).toEqual([]);
+  expect(control.render(40)).toEqual(before);
+  send('k');
+  expect(actions).toEqual(['step-back']);
+});
+
+test('Normal Space o f opens the filter picker', () => {
+  const { send, actions } = open();
+  send(' ', 'o');
+  expect(actions).toEqual([]);
+  send('f');
+  expect(actions).toEqual(['filters']);
+});
+
+test('Ctrl+F opens no picker in Normal or Insert', () => {
+  const { send, actions, control } = open('text');
+  send(ctrlF, 'i', ctrlF);
+  expect(actions).toEqual([]);
+  expect(control.getValue()).toBe('text');
+});
+
+test.each([
+  [[' ', 'j'], ' j'],
+  [[' ', 'o', 'f'], ' of'],
+] as const)('Insert %j types into the query instead of invoking a binding', (keys, query) => {
+  const { send, actions, control } = open();
+  send('i', ...keys);
+  expect(actions).toEqual([]);
+  expect(control.getValue()).toBe(query);
+});
+
 test('Esc closes in Normal even with a query, but first cancels a pending g', () => {
   const { send, results, control } = open('existing');
   send('g', KEY.esc);
@@ -149,10 +248,11 @@ test('native filter chords do not act as filters (Ctrl+U is page back)', () => {
 
 test('hints change with mode and leaving Insert keeps the query', () => {
   const { send, text, control, results } = open();
-  for (const hint of ['j/k Navigate', 'i or / Insert', 'Ctrl+F Filters', 'Esc Close']) expect(text()).toContain(hint);
+  for (const hint of ['j/k Navigate', 'gg/G Top/Bottom', 'i or / Insert', '␣j Jump', '␣of Filters', 'Esc Close', 'q Quit']) expect(text()).toContain(hint);
+  expect(text()).not.toContain('Ctrl+F');
   send('i', 'z');
-  for (const hint of ['Ctrl+J/Ctrl+K Navigate', 'Ctrl+F Filters', 'Esc Normal']) expect(text()).toContain(hint);
-  expect(text()).not.toContain('Shift+L Label');
+  for (const hint of ['Ctrl+J/Ctrl+K Navigate', 'Esc Normal']) expect(text()).toContain(hint);
+  for (const hint of ['Ctrl+F', 'gg/G Top/Bottom', '␣j Jump', '␣of Filters', 'Shift+L Label']) expect(text()).not.toContain(hint);
   send(KEY.esc);
   expect(results).toEqual([]);
   expect(control.getValue()).toBe('z');
