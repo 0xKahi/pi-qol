@@ -15,7 +15,7 @@ export type CustomFooterDisplay = CustomFooterConfig['display'];
 export type CustomFooterIcons = CustomFooterConfig['icons'];
 
 export type FooterTheme = {
-  fg(color: 'accent' | 'dim' | 'error' | 'warning', text: string): string;
+  fg(color: 'accent' | 'dim' | 'error' | 'text' | 'warning', text: string): string;
 };
 
 export type FooterDataProvider = {

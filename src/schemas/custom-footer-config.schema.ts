@@ -10,6 +10,7 @@ const CustomFooterColorsSchema = z.object({
   directory: ColorHexSchema.optional(),
   modelName: ColorHexSchema.optional(),
   agentName: ColorHexSchema.optional(),
+  gitBranchBg: ColorHexSchema.optional().default('#444a73'),
 });
 
 const CustomFooterIconsSchema = z.object({
@@ -51,6 +52,7 @@ export const PartialCustomFooterConfigSchema = z.object({
       directory: ColorHexSchema.optional(),
       modelName: ColorHexSchema.optional(),
       agentName: ColorHexSchema.optional(),
+      gitBranchBg: ColorHexSchema.optional(),
     })
     .optional(),
   icons: z

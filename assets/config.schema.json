@@ -164,7 +164,9 @@
     "custom_footer": {
       "default": {
         "enabled": false,
-        "colors": {},
+        "colors": {
+          "gitBranchBg": "#444a73"
+        },
         "icons": {
           "directory": " ",
           "refresh": "",
@@ -186,7 +188,9 @@
           "type": "boolean"
         },
         "colors": {
-          "default": {},
+          "default": {
+            "gitBranchBg": "#444a73"
+          },
           "type": "object",
           "properties": {
             "directory": {
@@ -198,6 +202,11 @@
               "pattern": "^#[0-9a-fA-F]{6}$"
             },
             "agentName": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "gitBranchBg": {
+              "default": "#444a73",
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$"
             }

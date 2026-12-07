@@ -171,8 +171,9 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
 `OPENCODE_API_KEY` alone is not used. Claude and Codex require OAuth entries.
 
 - **Directory line** — optional inverse-styled agent badge followed by the
-  directory icon + basename, with optional git branch and session name. The badge
-  is disabled by default. An optional small animated icon appears at the start of the line,
+  directory icon + basename, with optional git branch and session name. The branch
+  is shown as a rounded Nerd Font pill (plain ` (branch)` when color output is
+  disabled). The badge is disabled by default. An optional small animated icon appears at the start of the line,
   before the badge if enabled. It animates only while Pi is working and shows its
   first frame when idle. It requires Kitty graphics support (e.g. Kitty, Ghostty,
   WezTerm, or Rex); otherwise, including inside tmux, no icon is shown and no space
@@ -245,7 +246,8 @@ them (project overrides global):
     "colors": {
       "directory": "#A78BFA",
       "modelName": "#60A5FA",
-      "agentName": "#FBBF24"
+      "agentName": "#FBBF24",
+      "gitBranchBg": "#444a73"
     },
     "display": {
       "tokens": true,
@@ -341,6 +343,7 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | `colors.directory`          | `hex`     | —         | Color the directory icon and basename.           |
 | `colors.modelName`          | `hex`     | —         | Color the right-aligned model name.              |
 | `colors.agentName`          | `hex`     | —         | Agent badge foreground color before inversion.   |
+| `colors.gitBranchBg`        | `hex`     | `#444a73` | `#RRGGBB` background for the git branch pill.    |
 | `icons.directory`           | `string`  | nerd font | Glyph shown before the directory basename.       |
 | `icons.cache`               | `string`  | nerd font | Glyph for the cache cluster.                     |
 | `icons.cacheRead`           | `string`  | nerd font | Glyph for cache-read tokens.                     |

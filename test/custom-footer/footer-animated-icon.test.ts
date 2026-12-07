@@ -34,7 +34,7 @@ function createFooter(icon?: AnimatedIconName, agentName = false) {
   const setFooter = mock((_footer: undefined) => {});
   const config = {
     enabled: true,
-    colors: {},
+    colors: { gitBranchBg: '#444a73' },
     icons: { directory: 'DIR ', refresh: '↻', cache: 'C ', cacheRead: 'R ', cacheWrite: 'W ' },
     display: { tokens: true, cache: true, agentName },
     defaultAgentName: 'DEFAULT',
@@ -120,7 +120,7 @@ function placement(icon: AnimatedIconName, frame: number, id: number): string {
 }
 
 test('unset icon preserves the first footer line on Kitty', () => {
-  expect(createFooter().footer.render(80)[0]).toBe('DIR demo (main) • session-name');
+  expect(dye.strip(createFooter().footer.render(80)[0]!)).toBe('DIR demo \uE0B6\uF418 main\uE0B4 • session-name');
 });
 
 test.each([false, true])('Kitty prefixes the path without adding rows (agentName=%s)', agentName => {
@@ -129,7 +129,7 @@ test.each([false, true])('Kitty prefixes the path without adding rows (agentName
   const line = lines[0]!;
 
   expect(line).toBe(`${placement('ruby', 0, imageId(line))}   ${baseline[0]}`);
-  expect(dye.strip(baseline[0]!)).toBe(`${agentName ? ' DEFAULT  ' : ''}DIR demo (main) • session-name`);
+  expect(dye.strip(baseline[0]!)).toBe(`${agentName ? ' DEFAULT  ' : ''}DIR demo \uE0B6\uF418 main\uE0B4 • session-name`);
   expect(lines.slice(1)).toEqual(baseline.slice(1));
 });
 
