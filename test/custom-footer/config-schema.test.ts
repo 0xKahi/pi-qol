@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { ConfigSchema, PartialConfigSchema } from '../../src/schemas/config.schema';
+import { CustomFooterConfigSchema, PartialCustomFooterConfigSchema } from '../../src/schemas/custom-footer-config.schema';
 
 describe('custom-footer config schema', () => {
   test('materializes nested defaults when custom_footer is omitted or partially provided', () => {
     expect(ConfigSchema.parse({}).custom_footer).toMatchObject({
       enabled: false,
-      colors: {},
+      colors: { gitBranchBg: '#444a73' },
       icons: { directory: ' ', refresh: '', cache: ' ', cacheRead: ' ', cacheWrite: ' ' },
       display: { tokens: true, cache: true, agentName: false },
       defaultAgentName: 'DEFAULT',
@@ -52,7 +53,24 @@ describe('custom-footer config schema', () => {
   test('strips former usage-color overrides in partial and full configs', () => {
     const legacy = { custom_footer: { colors: { anthropicUsage: '#000000', codexUsage: '#ffffff' } } };
     expect(PartialConfigSchema.parse(legacy).custom_footer?.colors).toEqual({});
-    expect(ConfigSchema.parse(legacy).custom_footer.colors).toEqual({});
+    expect(ConfigSchema.parse(legacy).custom_footer.colors).toEqual({ gitBranchBg: '#444a73' });
+  });
+
+  test('defaults the git branch background only in the full config', () => {
+    expect(CustomFooterConfigSchema.parse({ colors: {} }).colors.gitBranchBg).toBe('#444a73');
+    expect(PartialCustomFooterConfigSchema.parse({ colors: {} }).colors).toEqual({});
+  });
+
+  test('preserves a configured git branch background in full and partial configs', () => {
+    const config = { colors: { gitBranchBg: '#123abc' } };
+    expect(CustomFooterConfigSchema.parse(config).colors.gitBranchBg).toBe('#123abc');
+    expect(PartialCustomFooterConfigSchema.parse(config).colors?.gitBranchBg).toBe('#123abc');
+  });
+
+  test.each(['blue', '#12345'])('rejects invalid git branch background %s', gitBranchBg => {
+    const config = { colors: { gitBranchBg } };
+    expect(CustomFooterConfigSchema.safeParse(config).success).toBe(false);
+    expect(PartialCustomFooterConfigSchema.safeParse(config).success).toBe(false);
   });
 
   test('leaves animatedIcon unset by default', () => {

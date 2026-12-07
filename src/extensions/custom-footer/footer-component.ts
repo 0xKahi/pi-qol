@@ -8,6 +8,9 @@ import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals } f
 import type { CustomFooterComponentDeps, CustomFooterConfig } from './types';
 
 const MIN_STATS_MODEL_PADDING = 2;
+const BRANCH_PILL_LEFT = '\uE0B6';
+const BRANCH_ICON = '\uF418';
+const BRANCH_PILL_RIGHT = '\uE0B4';
 
 function sanitizeStatusText(text: string): string {
   return text
@@ -90,17 +93,11 @@ export class CustomFooterComponent implements Component {
     const branch = this.deps.footerData.getGitBranch();
     const sessionName = this.deps.ctx.sessionManager.getSessionName();
 
-    let line: string;
-    if (config.colors.directory) {
-      line = dye.colorize(directoryText, { fg: dye.hex(config.colors.directory) });
-      if (branch) line += this.deps.theme.fg('dim', ` (${branch})`);
-      if (sessionName) line += this.deps.theme.fg('dim', ` • ${sessionName}`);
-    } else {
-      let rawLine = directoryText;
-      if (branch) rawLine += ` (${branch})`;
-      if (sessionName) rawLine += ` • ${sessionName}`;
-      line = this.deps.theme.fg('dim', rawLine);
-    }
+    let line = config.colors.directory
+      ? dye.colorize(directoryText, { fg: dye.hex(config.colors.directory) })
+      : this.deps.theme.fg('dim', directoryText);
+    if (branch) line += this.renderBranchSegment(branch, config);
+    if (sessionName) line += this.deps.theme.fg('dim', ` • ${sessionName}`);
 
     if (config.display.agentName) {
       line = `${this.renderAgentBadge(config)} ${line}`;
@@ -110,6 +107,16 @@ export class CustomFooterComponent implements Component {
     const prefix = width > 3 ? this.animatedIcon.prefix() : '';
     if (prefix) return `${prefix}   ${truncateToWidth(line, width - 3, ellipsis)}`;
     return truncateToWidth(line, width, ellipsis);
+  }
+
+  private renderBranchSegment(branch: string, config: CustomFooterConfig): string {
+    if (!dye.enabled) return this.deps.theme.fg('dim', ` (${branch})`);
+
+    const color = dye.hex(config.colors.gitBranchBg);
+    const left = dye.colorize(BRANCH_PILL_LEFT, { fg: color });
+    const body = dye.colorize(this.deps.theme.fg('text', `${BRANCH_ICON} ${branch}`), { bg: color });
+    const right = dye.colorize(BRANCH_PILL_RIGHT, { fg: color });
+    return ` ${left}${body}${right}`;
   }
 
   private renderAgentBadge(config: CustomFooterConfig): string {

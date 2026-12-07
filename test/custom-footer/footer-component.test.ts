@@ -7,8 +7,10 @@ import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-i
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import type { CustomFooterColors } from '../../src/extensions/custom-footer/types';
 import { SubscriptionUsageCache, type UsageResult } from '../../src/libs/subscription-usage';
+import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
 
 const colors: CustomFooterColors = {
+  ...DEFAULT_CUSTOM_FOOTER_CONFIG.colors,
   directory: '#112233',
   modelName: '#445566',
 };
@@ -30,6 +32,7 @@ const config = {
 type ComponentOptions = {
   colors?: CustomFooterColors;
   agentName?: boolean;
+  branch?: string | null;
   defaultAgentName?: string;
   event?: unknown;
   provider?: string;
@@ -51,11 +54,14 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
   return new CustomFooterComponent({
     tui: { requestRender: () => {}, terminal: { write: () => {} } },
     theme: {
-      fg: (color: 'accent' | 'dim' | 'error' | 'warning', text: string) =>
-        color === 'accent' ? `\x1b[36m${text}\x1b[39m` : text,
+      fg: (color: string, text: string) => {
+        if (color === 'accent') return `\x1b[36m${text}\x1b[39m`;
+        if (color === 'text') return `\x1b[37m${text}\x1b[39m`;
+        return text;
+      },
     },
     footerData: {
-      getGitBranch: () => 'main',
+      getGitBranch: () => (options.branch === undefined ? 'main' : options.branch),
       getExtensionStatuses: () => new Map(),
       getAvailableProviderCount: () => 1,
       onBranchChange: () => () => {},
@@ -88,6 +94,7 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
 
 function withoutOptionalColors(agentName?: string): CustomFooterColors {
   return {
+    ...DEFAULT_CUSTOM_FOOTER_CONFIG.colors,
     agentName,
   };
 }
@@ -102,8 +109,30 @@ describe('CustomFooterComponent styling', () => {
 
     expect(pathLine).toContain('\x1b[38;2;17;34;51m');
     expect(statsLine).toContain('\x1b[38;2;68;85;102m');
-    expect(dye.strip(pathLine!)).toBe('DIR demo (main) • session-name');
+    expect(dye.strip(pathLine!)).toBe('DIR demo \uE0B6\uF418 main\uE0B4 • session-name');
+    expect(pathLine).toContain('\x1b[48;2;68;74;115m\x1b[37m\uF418 main\x1b[39m\x1b[49m');
+    expect(pathLine).toContain('\x1b[38;2;68;74;115m\uE0B6');
+    expect(pathLine).toContain('\x1b[38;2;68;74;115m\uE0B4');
     expect(dye.strip(statsLine!)).toContain('model-id');
+  });
+
+  test('uses the configured branch background for the pill body and caps', () => {
+    dye.setEnabled(true);
+
+    const [pathLine] = createComponent({ colors: { ...colors, gitBranchBg: '#ABCDEF' } }).render(200);
+
+    expect(pathLine).toContain('\x1b[48;2;171;205;239m');
+    expect(pathLine).toContain('\x1b[38;2;171;205;239m\uE0B6');
+    expect(pathLine).toContain('\x1b[38;2;171;205;239m\uE0B4');
+    expect(pathLine).not.toContain(';2;68;74;115m');
+  });
+
+  test('omits the pill when there is no git branch', () => {
+    dye.setEnabled(true);
+
+    const [pathLine] = createComponent({ branch: null }).render(200);
+
+    expect(dye.strip(pathLine!)).toBe('DIR demo • session-name');
   });
 
   test('renders configured text as plain strings when cli-dye is disabled', () => {
@@ -169,11 +198,23 @@ describe('CustomFooterComponent styling', () => {
     expect(statsLine).toContain('(sub)');
   });
 
-  test('keeps the existing path line unchanged when the badge is disabled', () => {
+  test('renders the branch pill without a directory color or agent badge', () => {
+    dye.setEnabled(true);
+
     const [pathLine, statsLine] = createComponent({ colors: withoutOptionalColors() }).render(200);
 
-    expect(pathLine).toBe('DIR demo (main) • session-name');
+    expect(dye.strip(pathLine!)).toBe('DIR demo \uE0B6\uF418 main\uE0B4 • session-name');
+    expect(pathLine).toContain('\x1b[48;2;68;74;115m');
     expect(statsLine).toContain('model-id');
+  });
+
+  test('truncates a colored path inside the branch pill at the visible width', () => {
+    dye.setEnabled(true);
+
+    const [pathLine] = createComponent().render(16);
+
+    expect(dye.strip(pathLine!)).toBe('DIR demo \uE0B6\uF418 m...');
+    expect(visibleWidth(pathLine!)).toBe(16);
   });
 
   test('renders the default name as a padded bold inverse badge without brackets', () => {
@@ -183,7 +224,7 @@ describe('CustomFooterComponent styling', () => {
     expect(pathLine).toContain('\x1b[38;2;18;52;86m');
     expect(pathLine).toContain('\x1b[1m');
     expect(pathLine).toContain('\x1b[7m');
-    expect(dye.strip(pathLine!)).toBe(' DEFAULT  DIR demo (main) • session-name');
+    expect(dye.strip(pathLine!)).toBe(' DEFAULT  DIR demo \uE0B6\uF418 main\uE0B4 • session-name');
     expect(dye.strip(pathLine!)).not.toContain('[DEFAULT]');
   });
 
