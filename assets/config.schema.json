@@ -177,7 +177,9 @@
         "display": {
           "tokens": true,
           "cache": true,
-          "agentName": false
+          "agentName": false,
+          "subscriptionProviderIcon": "auto",
+          "legacyUsageBar": false
         },
         "defaultAgentName": "DEFAULT"
       },
@@ -207,6 +209,21 @@
             },
             "gitBranchBg": {
               "default": "#444a73",
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "subUsageLow": {
+              "description": "Subscription usage bar fill at up to 60% usage. Defaults to the theme success color.",
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "subUsageMedium": {
+              "description": "Subscription usage bar fill above 60% and up to 80% usage. Defaults to the theme warning color.",
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "subUsageHigh": {
+              "description": "Subscription usage bar fill above 80% usage. Defaults to the theme error color.",
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$"
             }
@@ -248,7 +265,9 @@
           "default": {
             "tokens": true,
             "cache": true,
-            "agentName": false
+            "agentName": false,
+            "subscriptionProviderIcon": "auto",
+            "legacyUsageBar": false
           },
           "type": "object",
           "properties": {
@@ -273,6 +292,20 @@
                 "coin",
                 "random"
               ]
+            },
+            "subscriptionProviderIcon": {
+              "default": "auto",
+              "type": "string",
+              "enum": [
+                "auto",
+                "none"
+              ],
+              "description": "Show a subscription provider icon on Kitty terminals, or always use text."
+            },
+            "legacyUsageBar": {
+              "default": false,
+              "type": "boolean",
+              "description": "Use the legacy provider-colored subscription usage bar in the footer and model selector."
             }
           }
         },

@@ -66,9 +66,11 @@ Favourites, ordered custom group tabs, provider filtering, and inline or overlay
   `Ctrl+L` works everywhere. Tab/Shift+Tab stay within the active section.
 - **Usage**: `[Claude]` `[Codex]` `[OC-GO]` tabs show every subscription rate window,
   separated by blank lines, with a progress bar, used percentage, reset time,
-  pace, and data freshness. Fixed provider colors match the custom footer. Missing
-  credentials and request failures are shown explicitly. Usage shares the footer
-  cache and fetches only when visited; press `r` to refresh the active provider.
+  pace, and data freshness. The bars use the custom footer's bar style and colors
+  (even if the custom footer is disabled), but always have 10 segments and keep
+  text provider labels. Missing credentials and request failures are shown
+  explicitly. Usage shares the footer cache and fetches only when visited; press
+  `r` to refresh the active provider.
   Navigate rows with `j`/`k`, arrows, `gg`/`G`; `q` or Esc closes without changing
   the model. In Select Model, `q` types in the filter only in Insert mode.
 
@@ -164,8 +166,7 @@ Replaces pi's built-in interactive footer with the same three-line layout, but
 shows the current directory as an icon plus basename, supports hex color overrides,
 can hide token/cache clusters, and adds a subscription-usage progress bar
 for supported providers (Anthropic, OpenAI Codex, and OpenCode Go via model provider
-`opencode-go`, not OpenCode Zen `opencode`). Usage colors are fixed: Claude
-`#D97706`, Codex `#10B981`, and OC-GO `#00ADD8`; former usage-color overrides are ignored.
+`opencode-go`, not OpenCode Zen `opencode`).
 OpenCode Go shows `5h`, `Week`, and `Month` windows and requires an `opencode-go`
 entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
 `OPENCODE_API_KEY` alone is not used. Claude and Codex require OAuth entries.
@@ -182,8 +183,12 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
   session cost (or `(sub)` when on a subscription), context-window usage, and the
   right-aligned model name (with provider prefix when multiple providers are
   available).
-- **Subscription usage** — a colored progress bar plus percentage and reset time
-  for the active subscription provider. Usage is fetched lazily and cached, refreshing
+- **Subscription usage** — an 8-segment bar (`▰` filled, `▱` empty) plus percentage
+  and reset time for the active subscription provider. The fill uses the theme's
+  `success` color at 60% or less, `warning` above 60% through 80%, and `error` above
+  80%, unless overridden in `custom_footer.colors`. On terminals with Kitty graphics
+  support, a 2-column provider logo replaces the text label when it fits. Usage is
+  fetched lazily and cached, refreshing
   at most once every 60 seconds per provider; auth/network failures simply hide
   the segment.
 
@@ -247,13 +252,18 @@ them (project overrides global):
       "directory": "#A78BFA",
       "modelName": "#60A5FA",
       "agentName": "#FBBF24",
-      "gitBranchBg": "#444a73"
+      "gitBranchBg": "#444a73",
+      "subUsageLow": "#22C55E",
+      "subUsageMedium": "#EAB308",
+      "subUsageHigh": "#EF4444"
     },
     "display": {
       "tokens": true,
       "cache": true,
       "agentName": true,
-      "animatedIcon": "ruby"
+      "animatedIcon": "ruby",
+      "subscriptionProviderIcon": "auto",
+      "legacyUsageBar": false
     },
     "defaultAgentName": "DEFAULT"
   }
@@ -339,16 +349,24 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | `display.cache`             | `boolean` | `true`    | Show the custom cache read/write/hit cluster.    |
 | `display.agentName`         | `boolean` | `false`   | Prefix the first line with a padded bold inverse agent badge. |
 | `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"coin"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
+| `display.subscriptionProviderIcon` | `"auto"` \| `"none"` | `"auto"` | With `"auto"`, show a 2-column provider logo instead of the text label on Kitty-capable terminals when it fits. With `"none"`, always use text. |
+| `display.legacyUsageBar`    | `boolean` | `false`   | Use the old 10-segment, provider-colored `█`/`░` bar in the footer and model picker. |
 | `defaultAgentName`          | `string`  | `DEFAULT` | Agent name restored at the start of each session. |
 | `colors.directory`          | `hex`     | —         | Color the directory icon and basename.           |
 | `colors.modelName`          | `hex`     | —         | Color the right-aligned model name.              |
 | `colors.agentName`          | `hex`     | —         | Agent badge foreground color before inversion.   |
 | `colors.gitBranchBg`        | `hex`     | `#444a73` | `#RRGGBB` background for the git branch pill.    |
+| `colors.subUsageLow`        | `#RRGGBB` (optional) | Theme `success` | Segmented bar fill at 60% usage or less. |
+| `colors.subUsageMedium`     | `#RRGGBB` (optional) | Theme `warning` | Segmented bar fill above 60% through 80% usage. |
+| `colors.subUsageHigh`       | `#RRGGBB` (optional) | Theme `error`   | Segmented bar fill above 80% usage. |
 | `icons.directory`           | `string`  | nerd font | Glyph shown before the directory basename.       |
 | `icons.cache`               | `string`  | nerd font | Glyph for the cache cluster.                     |
 | `icons.cacheRead`           | `string`  | nerd font | Glyph for cache-read tokens.                     |
 | `icons.cacheWrite`          | `string`  | nerd font | Glyph for cache-write tokens.                    |
 | `icons.refresh`             | `string`  | nerd font | Glyph shown before the subscription reset time.  |
+
+To restore the previous subscription usage look, set `"legacyUsageBar": true`
+and `"subscriptionProviderIcon": "none"` in `custom_footer.display`.
 
 When enabled, the badge has no brackets, uses bold and inverse styling, and adds
 one styled padding space on each side of the name. One normal, unstyled space

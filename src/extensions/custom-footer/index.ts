@@ -9,6 +9,7 @@ import { CustomFooterComponent } from './footer-component';
 
 export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoader; usageCache: SubscriptionUsageCache }): void {
   let installed = false;
+  let footer: CustomFooterComponent | undefined;
   const agentDisplayState = new AgentDisplayState('DEFAULT');
   const agentActivityState = new AgentActivityState();
   const animatedIconState = new AnimatedIconState();
@@ -26,6 +27,7 @@ export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoa
   });
   pi.on('session_shutdown', () => {
     agentActivityState.setWorking(false);
+    footer?.clearProviderIcon();
   });
 
   pi.on('session_start', (_event, ctx) => {
@@ -36,21 +38,21 @@ export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoa
     if (!deps.config.isEnabled('custom_footer')) return;
     if (installed) return;
 
-    ctx.ui.setFooter(
-      (tui, theme, footerData) =>
-        new CustomFooterComponent({
-          tui,
-          theme,
-          footerData,
-          ctx,
-          config: deps.config,
-          usageCache: deps.usageCache,
-          agentDisplayState,
-          agentActivityState,
-          animatedIconState,
-          getThinkingLevel: () => pi.getThinkingLevel(),
-        }),
-    );
+    ctx.ui.setFooter((tui, theme, footerData) => {
+      footer = new CustomFooterComponent({
+        tui,
+        theme,
+        footerData,
+        ctx,
+        config: deps.config,
+        usageCache: deps.usageCache,
+        agentDisplayState,
+        agentActivityState,
+        animatedIconState,
+        getThinkingLevel: () => pi.getThinkingLevel(),
+      });
+      return footer;
+    });
     installed = true;
   });
 }

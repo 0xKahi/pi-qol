@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { dye } from '@0xkahi/cli-dye';
 import type { ContextUsage, SessionEntry } from '@earendil-works/pi-coding-agent';
-import { EMPTY_BAR_ICON, FILLED_BAR_ICON } from '../../src/extensions/custom-footer/constants';
-import {
-  buildStatsLeft,
-  buildSubscriptionUsageSegment,
-  calculateUsageTotals,
-  formatTokens,
-} from '../../src/extensions/custom-footer/token-stats';
+import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals, formatTokens } from '../../src/extensions/custom-footer/token-stats';
 import type { CustomFooterIcons, FooterTheme, UsageTotals } from '../../src/extensions/custom-footer/types';
+import { clampPercent, renderProgressBar } from '../../src/libs/subscription-usage';
+import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
+
+const { display } = DEFAULT_CUSTOM_FOOTER_CONFIG;
+const segmentOptions = { colors: {}, display, lead: { kind: 'text' } } as const;
 
 const identityTheme: FooterTheme = {
   fg: (_color, text) => text,
@@ -45,13 +44,7 @@ function stats(overrides: Partial<UsageTotals> = {}): UsageTotals {
   };
 }
 
-function assistantEntry(usage: {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  cost: number;
-}): SessionEntry {
+function assistantEntry(usage: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number }): SessionEntry {
   return {
     type: 'message',
     id: 'assistant-entry',
@@ -137,7 +130,11 @@ describe('custom-footer token stats', () => {
     };
     const entries = [
       { ...entryBase, type: 'usage', kind: 'cache_warm', provider: 'test', model: 'test', usage },
-      { ...entryBase, type: 'message', message: { role: 'toolResult', toolCallId: 'tool', toolName: 'test', content: [], isError: false, timestamp: Date.now(), usage } },
+      {
+        ...entryBase,
+        type: 'message',
+        message: { role: 'toolResult', toolCallId: 'tool', toolName: 'test', content: [], isError: false, timestamp: Date.now(), usage },
+      },
       { ...entryBase, type: 'branch_summary', fromId: 'source', summary: 'summary', usage },
       { ...entryBase, type: 'compaction', summary: 'summary', firstKeptEntryId: 'kept', tokensBefore: 100, usage },
     ] as SessionEntry[];
@@ -162,7 +159,7 @@ describe('custom-footer token stats', () => {
           totalCost: 0.1234,
           latestCacheHitRate: 42.123,
         }),
-        display: { tokens: true, cache: true, agentName: false },
+        display,
         icons,
         contextUsage: context(50.123),
         contextWindow: 128_000,
@@ -176,7 +173,7 @@ describe('custom-footer token stats', () => {
     expect(
       buildStatsLeft({
         totals: stats({ totalInput: 1500, totalOutput: 2000, totalCacheRead: 3000, totalCacheWrite: 4000 }),
-        display: { tokens: false, cache: false, agentName: false },
+        display: { ...display, tokens: false, cache: false },
         icons,
         contextUsage: context(null, 200_000),
         contextWindow: 200_000,
@@ -190,7 +187,7 @@ describe('custom-footer token stats', () => {
     expect(
       buildStatsLeft({
         totals: stats({ totalCacheWrite: 100 }),
-        display: { tokens: true, cache: true, agentName: false },
+        display,
         icons,
         contextUsage: context(1, 1000),
         contextWindow: 1000,
@@ -204,7 +201,7 @@ describe('custom-footer token stats', () => {
     expect(
       buildStatsLeft({
         totals: stats(),
-        display: { tokens: true, cache: true, agentName: false },
+        display,
         icons,
         contextUsage: context(75),
         contextWindow: 128_000,
@@ -217,7 +214,7 @@ describe('custom-footer token stats', () => {
     expect(
       buildStatsLeft({
         totals: stats(),
-        display: { tokens: true, cache: true, agentName: false },
+        display,
         icons,
         contextUsage: context(95),
         contextWindow: 128_000,
@@ -227,23 +224,24 @@ describe('custom-footer token stats', () => {
     ).toBe('<error>95.0%/128k</error>');
   });
 
-  test('buildSubscriptionUsageSegment renders cli-dye truecolor provider usage with progress bar and reset', () => {
+  test('buildSubscriptionUsageSegment defaults to eight segmented cells and preserves provider text colors', () => {
     dye.setEnabled(true);
 
     const segment = buildSubscriptionUsageSegment({
       icons,
+      ...segmentOptions,
       theme: identityTheme,
       usage: {
         provider: 'anthropic',
         responseLabel: 'Claude',
         windowLabel: '5h',
-        usedPercent: 49.6,
+        usedPercent: 25,
         resetDescription: '45m',
       },
     });
 
-    expect(segment).toContain('\x1b[38;2;217;119;6m');
-    expect(dye.strip(segment)).toBe(`Claude 5h ${FILLED_BAR_ICON.repeat(5)}${EMPTY_BAR_ICON.repeat(5)} 50%  45m`);
+    expect(segment).toContain('\x1b[38;2;217;119;6m25%');
+    expect(dye.strip(segment)).toBe('Claude 5h ▰▰▱▱▱▱▱▱ 25%  45m');
   });
 
   test('buildSubscriptionUsageSegment omits refresh cluster without reset description', () => {
@@ -251,6 +249,7 @@ describe('custom-footer token stats', () => {
 
     const segment = buildSubscriptionUsageSegment({
       icons,
+      ...segmentOptions,
       theme: identityTheme,
       usage: {
         provider: 'openai-codex',
@@ -261,7 +260,7 @@ describe('custom-footer token stats', () => {
     });
 
     expect(segment).toContain('\x1b[38;2;16;185;129m');
-    expect(dye.strip(segment)).toBe(`Codex Week ${FILLED_BAR_ICON.repeat(10)} 100%`);
+    expect(dye.strip(segment)).toBe(`Codex Week ${'▰'.repeat(8)} 100%`);
   });
 
   test('buildSubscriptionUsageSegment returns plain text when cli-dye is disabled', () => {
@@ -269,6 +268,7 @@ describe('custom-footer token stats', () => {
 
     const segment = buildSubscriptionUsageSegment({
       icons,
+      ...segmentOptions,
       theme: identityTheme,
       usage: {
         provider: 'anthropic',
@@ -278,6 +278,50 @@ describe('custom-footer token stats', () => {
       },
     });
 
-    expect(segment).toBe(`Claude 5h ${FILLED_BAR_ICON.repeat(5)}${EMPTY_BAR_ICON.repeat(5)} 50%`);
+    expect(segment).toBe('Claude 5h ▰▰▰▰▱▱▱▱ 50%');
+  });
+
+  const usage = {
+    provider: 'anthropic',
+    responseLabel: 'Claude',
+    windowLabel: '5h',
+    usedPercent: 49.6,
+    resetDescription: '45m',
+  } as const;
+
+  test('legacy segment is byte-identical to the old renderer', () => {
+    dye.setEnabled(true);
+    const pct = clampPercent(usage.usedPercent);
+    const bar = renderProgressBar(pct, 10, { filled: '█', empty: '░' });
+    const color = (text: string) => dye.colorize(text, { fg: dye.hex('#D97706') });
+    const expected = [
+      color('Claude'),
+      color('5h'),
+      color(bar.filled) + taggedTheme.fg('dim', bar.empty),
+      color(`${Math.round(pct)}%`),
+      taggedTheme.fg('dim', `${icons.refresh} 45m`),
+    ].join(' ');
+
+    expect(
+      buildSubscriptionUsageSegment({
+        ...segmentOptions,
+        display: { ...display, legacyUsageBar: true },
+        colors: { subUsageLow: '#123456' },
+        icons,
+        theme: taggedTheme,
+        usage,
+      }),
+    ).toBe(expected);
+  });
+
+  test('icon lead replaces only the label, with two columns plus the separator', () => {
+    dye.setEnabled(true);
+    const placement = '\x1b_Ga=T,f=100,c=2,r=1;data\x1b\\';
+    const options = { ...segmentOptions, icons, theme: taggedTheme, usage };
+    const text = buildSubscriptionUsageSegment(options);
+    const providerLabel = dye.colorize('Claude', { fg: dye.hex('#D97706') });
+    const icon = buildSubscriptionUsageSegment({ ...options, lead: { kind: 'icon', escape: placement } });
+    expect(icon).toBe(`${placement}  ${text.slice(providerLabel.length)}`);
+    expect(dye.strip(icon)).toContain(`${placement}   5h <success>▰▰▰▰</success><dim>▱▱▱▱</dim> 50%`);
   });
 });

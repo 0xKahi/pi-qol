@@ -1,4 +1,4 @@
-import { allocateImageId, deleteKittyImage, encodeKitty, getCapabilities } from '@earendil-works/pi-tui';
+import { KittyImageSlot } from '../../../libs/terminal-image';
 import type { AgentActivityState } from '../agent-activity-state';
 import type { AnimatedIconState } from './animated-icon-state';
 import { ANIMATED_ICONS } from './icons';
@@ -24,14 +24,13 @@ type RendererOptions = {
 };
 
 export class AnimatedIconRenderer {
-  private readonly imageId = allocateImageId();
+  private readonly slot = new KittyImageSlot();
   private readonly unsubscribeActivity: () => void;
   private readonly unsubscribeIcon: () => void;
   private readonly scheduler: Scheduler;
   private icon: AnimatedIconName | undefined;
   private frame = 0;
   private timer: Timer | undefined;
-  private placed = false;
   private disposed = false;
 
   constructor(private readonly options: RendererOptions) {
@@ -56,12 +55,11 @@ export class AnimatedIconRenderer {
   }
 
   prefix(): string {
-    if (this.disposed || !this.icon || getCapabilities().images !== 'kitty') return '';
+    if (this.disposed || !this.icon || !this.slot.supported()) return '';
 
     const frame = ANIMATED_ICONS[this.icon].frames[this.frame];
     if (!frame) return '';
-    this.placed = true;
-    return encodeKitty(frame, { columns: 2, rows: 1, imageId: this.imageId, moveCursor: false });
+    return this.slot.place(frame, { columns: 2, rows: 1 });
   }
 
   dispose(): void {
@@ -70,7 +68,7 @@ export class AnimatedIconRenderer {
     this.clearTimer();
     this.unsubscribeActivity();
     this.unsubscribeIcon();
-    if (this.placed) this.options.write(deleteKittyImage(this.imageId));
+    this.slot.dispose(data => this.options.write(data));
   }
 
   private scheduleNextFrame(): void {

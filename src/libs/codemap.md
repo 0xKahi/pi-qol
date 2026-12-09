@@ -4,14 +4,15 @@
 
 `src/libs/` hosts shared, domain-specific library modules that are consumed by extensions and features across the project. It is not a generic utilities folder; modules here encapsulate cohesive business capabilities with stable public APIs.
 
-Currently, the folder contains two modules: the `subscription-usage` module, which fetches and normalizes subscription/rate-limit usage data from upstream OAuth providers (Anthropic, OpenAI Codex) so UI code can display a consistent usage indicator without knowing provider-specific API details; and the `modal` module, a self-contained modal dialog library (shell, host presenter, navigation schemes, tab strategies, preview layers, list navigation, text helpers) consumed by the `model-select` and `context-view` extensions and copy-portable to other Pi plugins.
+The `subscription-usage` module normalizes provider usage data and supplies shared bar rendering and provider logos. The `modal` module provides reusable dialogs for `model-select` and `context-view`. The `terminal-image` module shares Kitty placement and cleanup between the footer's animated icon and provider logo.
 
 ## Directory Map
 
 | Directory | Responsibility Summary | Detailed Map |
 | --- | --- | --- |
-| `subscription-usage/` | Provider-agnostic subscription/rate-limit usage access behind strategies and a facade. | [View Map](subscription-usage/codemap.md) |
+| `subscription-usage/` | Provider-agnostic usage data, shared usage bars, and generated provider logos. | [View Map](subscription-usage/codemap.md) |
 | `modal/` | Shared modal dialog shell, semantic inline/overlay presenter, navigation schemes, tab strategies, layers, and layout helpers. | [View Map](modal/codemap.md) |
+| `terminal-image/` | Kitty capability checks, memoized placement escapes, and idempotent image cleanup. | [View Map](terminal-image/codemap.md) |
 
 ## Design Patterns
 

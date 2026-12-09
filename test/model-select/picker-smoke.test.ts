@@ -8,6 +8,7 @@ import { type Component, CURSOR_MARKER } from '@earendil-works/pi-tui';
 import type { ConfigLoader } from '../../src/config-loader';
 import { showModelSelector } from '../../src/extensions/model-select';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
+import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
 import { ModelSelectConfigSchema } from '../../src/schemas/model-select.config.schema';
 import { CURSOR_BAR, CURSOR_BLOCK, CURSOR_RESET, fakeTui, highlighted, isolateConfig, KEY, model, realKeybindings, rows, theme } from './support';
 
@@ -20,7 +21,10 @@ afterEach(() => env.restore());
 const models = [model('test', 'alpha'), model('test', 'beta'), model('test', 'gamma')];
 
 /** Drive the real `/select-model` flow through a fake host `ui.custom`. */
-async function runPicker(layout: 'inline' | 'overlay', script: (modal: Component, tui: ReturnType<typeof fakeTui>, send: (...keys: string[]) => void) => void) {
+async function runPicker(
+  layout: 'inline' | 'overlay',
+  script: (modal: Component, tui: ReturnType<typeof fakeTui>, send: (...keys: string[]) => void) => void,
+) {
   const tui = fakeTui();
   const applied: Array<Model<Api>> = [];
   let customOptions: unknown;
@@ -55,11 +59,25 @@ async function runPicker(layout: 'inline' | 'overlay', script: (modal: Component
         }),
     },
   } as unknown as ExtensionContext;
-  const pi = { setModel: async (m: Model<Api>) => (applied.push(m), true), setThinkingLevel: () => undefined } as unknown as ExtensionAPI;
+  const pi = {
+    setModel: async (m: Model<Api>) => {
+      applied.push(m);
+      return true;
+    },
+    setThinkingLevel: () => undefined,
+  } as unknown as ExtensionAPI;
   const configLoader = {
-    getModelSelect: () => ModelSelectConfigSchema.parse({ enabled: true, layout, favourite: models.map(m => ({ provider: m.provider, modelId: m.id })) }),
+    getCustomFooter: () => DEFAULT_CUSTOM_FOOTER_CONFIG,
+    getModelSelect: () =>
+      ModelSelectConfigSchema.parse({ enabled: true, layout, favourite: models.map(m => ({ provider: m.provider, modelId: m.id })) }),
   } as unknown as ConfigLoader;
-  await showModelSelector(pi, '', ctx, configLoader, new SubscriptionUsageCache({ api: { fetchUsage: async s => ({ status: 'no-auth', label: s.label }) } }));
+  await showModelSelector(
+    pi,
+    '',
+    ctx,
+    configLoader,
+    new SubscriptionUsageCache({ api: { fetchUsage: async s => ({ status: 'no-auth', label: s.label }) } }),
+  );
   return { applied, tui, customOptions, firstLine };
 }
 

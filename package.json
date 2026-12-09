@@ -36,7 +36,8 @@
     "version-packages": "changeset version",
     "changeset": "changeset",
     "buildSchema": "bun run scripts/build-schema.ts",
-    "buildAnimatedIcons": "bun run scripts/build-animated-icons.ts"
+    "buildAnimatedIcons": "bun run scripts/build-animated-icons.ts",
+    "buildProviderIcons": "bun run scripts/build-provider-icons.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

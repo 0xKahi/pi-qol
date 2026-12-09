@@ -38,9 +38,10 @@ The package is distributed as `@0xkahi/pi-qol`; its published payload is the sou
 | `src/extensions/context-view/ui/` | Implements the retained Usage/Injections TUI views, proportional usage map, previews, layout, and shared Vim-style navigation. | [View Map](src/extensions/context-view/ui/codemap.md) |
 | `src/extensions/better-session-tree/` | Provides an opt-in Vim-driven session browser with native tree filters, branching actions, and fullscreen transcript jumps. | [View Map](src/extensions/better-session-tree/codemap.md) |
 | `src/extensions/custom-footer/` | Replaces the default TUI footer with a status component for cwd/branch/session/model, token/cost/context, and subscription usage. | [View Map](src/extensions/custom-footer/codemap.md) |
-| `src/libs/` | Shared domain libraries; currently provider-agnostic subscription usage access for UI consumers. | [View Map](src/libs/codemap.md) |
-| `src/libs/subscription-usage/` | Fetches and normalizes AI-provider subscription/rate-limit usage behind a common facade. | [View Map](src/libs/subscription-usage/codemap.md) |
-| `src/libs/subscription-usage/strategy/` | Provider-specific Strategy implementations for Anthropic OAuth and OpenAI Codex usage APIs. | [View Map](src/libs/subscription-usage/strategy/codemap.md) |
+| `src/libs/` | Shared libraries for subscription usage, modal UI, and Kitty graphics. | [View Map](src/libs/codemap.md) |
+| `src/libs/subscription-usage/` | Fetches and normalizes AI-provider subscription usage; supplies shared bars and provider logos. | [View Map](src/libs/subscription-usage/codemap.md) |
+| `src/libs/subscription-usage/strategy/` | Provider-specific strategies for Claude, Codex, and OpenCode Go usage APIs. | [View Map](src/libs/subscription-usage/strategy/codemap.md) |
+| `src/libs/terminal-image/` | Shared Kitty image placement and cleanup for footer icons. | [View Map](src/libs/terminal-image/codemap.md) |
 | `src/schemas/` | Zod-based single source of truth for config validation, defaults, partial override shapes, and exported config types. | [View Map](src/schemas/codemap.md) |
 | `src/utils/` | Low-level shared helpers for model/auth resolution, raw JSON coercion, and Pi path lookup with shell-style path expansion. | [View Map](src/utils/codemap.md) |
 | `scripts/` | Bun maintenance scripts for generating the JSON Schema asset from the source Zod schema. | [View Map](scripts/codemap.md) |

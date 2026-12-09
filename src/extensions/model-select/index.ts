@@ -51,6 +51,7 @@ export async function showModelSelector(
 
   const modelLists = await buildModelLists(ctx, config);
   const registryError = ctx.modelRegistry.getError();
+  const { display, colors } = configLoader.getCustomFooter();
 
   const selected = await presentModal<DialogResult>(ctx.ui, config.layout, (tui, theme, keybindings, done, frame) => {
     const sectionFrame: SectionFrame = frame === 'bordered' ? 'bordered' : 'inline';
@@ -70,6 +71,10 @@ export async function showModelSelector(
       cwd: ctx.cwd,
       frame: sectionFrame,
       usageCache,
+      usageBar: {
+        style: display.legacyUsageBar ? 'legacy' : 'segmented',
+        colors: { low: colors.subUsageLow, medium: colors.subUsageMedium, high: colors.subUsageHigh },
+      },
       onDone: done,
     });
   });

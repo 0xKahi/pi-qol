@@ -3,7 +3,7 @@ import type { TUI } from '@earendil-works/pi-tui';
 import { type ModalDialog, SectionedModal, type SectionFrame } from '../../libs/modal';
 import type { SubscriptionUsageCache } from '../../libs/subscription-usage';
 import { createSelectModelSection } from './model-select-dialog';
-import type { DialogOptions, DialogResult } from './types';
+import type { DialogOptions, DialogResult, UsageBarSettings } from './types';
 import { createUsageSection } from './usage-section';
 
 function scheduleTick(callback: () => void, intervalMs: number): () => void {
@@ -22,6 +22,7 @@ export class ModelSelectModal extends SectionedModal<DialogResult> {
     options: DialogOptions & {
       frame: SectionFrame;
       usageCache: SubscriptionUsageCache;
+      usageBar: UsageBarSettings;
       now?: () => number;
       scheduleTick?: (callback: () => void, intervalMs: number) => () => void;
     },
@@ -54,6 +55,7 @@ export class ModelSelectModal extends SectionedModal<DialogResult> {
         },
         createUsageSection(tui, theme, keybindings, {
           cache: options.usageCache,
+          usageBar: options.usageBar,
           currentProvider: options.currentModel?.provider,
           onDone,
           now: options.now,

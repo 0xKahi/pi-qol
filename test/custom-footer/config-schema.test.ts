@@ -8,7 +8,7 @@ describe('custom-footer config schema', () => {
       enabled: false,
       colors: { gitBranchBg: '#444a73' },
       icons: { directory: ' ', refresh: '', cache: ' ', cacheRead: ' ', cacheWrite: ' ' },
-      display: { tokens: true, cache: true, agentName: false },
+      display: { tokens: true, cache: true, agentName: false, subscriptionProviderIcon: 'auto', legacyUsageBar: false },
       defaultAgentName: 'DEFAULT',
     });
 
@@ -87,6 +87,35 @@ describe('custom-footer config schema', () => {
   test.each(['sapphire', '', 'RUBY', 1, true])('rejects invalid animatedIcon %p', icon => {
     expect(() => ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
     expect(() => PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
+  });
+
+  test('defaults subscription usage display settings only in the full config and leaves colors unset', () => {
+    const config = { display: {}, colors: {} };
+    const footer = CustomFooterConfigSchema.parse(config);
+    expect(footer.display).toMatchObject({ subscriptionProviderIcon: 'auto', legacyUsageBar: false });
+    expect(footer.colors).toEqual({ gitBranchBg: '#444a73' });
+    const { display, colors } = PartialCustomFooterConfigSchema.parse(config);
+    expect({ display, colors }).toEqual(config);
+  });
+
+  test.each(['auto', 'none'] as const)('accepts subscription usage settings with provider icon mode %s', subscriptionProviderIcon => {
+    const config = {
+      display: { subscriptionProviderIcon, legacyUsageBar: true },
+      colors: { subUsageLow: '#00FF00', subUsageMedium: '#FFAA00', subUsageHigh: '#FF0000' },
+    };
+    expect(CustomFooterConfigSchema.parse(config)).toMatchObject(config);
+    expect(PartialCustomFooterConfigSchema.parse(config)).toMatchObject(config);
+  });
+
+  test.each([
+    { display: { subscriptionProviderIcon: 'always' } },
+    { display: { legacyUsageBar: 'true' } },
+    { colors: { subUsageLow: 'green' } },
+    { colors: { subUsageMedium: '#fa0' } },
+    { colors: { subUsageHigh: 'red' } },
+  ])('rejects invalid subscription usage settings %p', config => {
+    expect(CustomFooterConfigSchema.safeParse(config).success).toBe(false);
+    expect(PartialCustomFooterConfigSchema.safeParse(config).success).toBe(false);
   });
 
   test('rejects invalid configured agent-name colors', () => {

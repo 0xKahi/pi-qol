@@ -2,9 +2,10 @@ import { basename } from 'node:path';
 import { dye } from '@0xkahi/cli-dye';
 import type { Component } from '@earendil-works/pi-tui';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
-import { pickSubscriptionUsageWindow, resolveSupportedProvider } from '../../libs/subscription-usage';
+import { PROVIDER_ICONS, pickSubscriptionUsageWindow, resolveSupportedProvider } from '../../libs/subscription-usage';
+import { KittyImageSlot } from '../../libs/terminal-image';
 import { AnimatedIconRenderer } from './animated-icon/renderer';
-import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals } from './token-stats';
+import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals, type SubscriptionUsageSegmentInput } from './token-stats';
 import type { CustomFooterComponentDeps, CustomFooterConfig } from './types';
 
 const MIN_STATS_MODEL_PADDING = 2;
@@ -24,6 +25,7 @@ export class CustomFooterComponent implements Component {
   private readonly unsubscribeBranch: () => void;
   private readonly unsubscribeAgentDisplay: () => void;
   private readonly animatedIcon: AnimatedIconRenderer;
+  private readonly providerIcon = new KittyImageSlot();
   private restoredDefaultFooter = false;
   private disposed = false;
 
@@ -52,18 +54,24 @@ export class CustomFooterComponent implements Component {
   dispose(): void {
     this.disposed = true;
     this.animatedIcon.dispose();
+    this.clearProviderIcon();
     this.unsubscribeUsage();
     this.unsubscribeBranch();
     this.unsubscribeAgentDisplay();
   }
 
+  clearProviderIcon(): void {
+    this.providerIcon.dispose(data => this.deps.tui.terminal.write(data));
+  }
+
   render(width: number): string[] {
-    if (width <= 0) return [];
+    if (this.disposed) return [];
 
     if (!this.deps.config.isEnabled('custom_footer')) {
       if (!this.restoredDefaultFooter) {
         this.restoredDefaultFooter = true;
         this.animatedIcon.dispose();
+        this.clearProviderIcon();
         this.deps.ctx.ui.setFooter(undefined);
         this.deps.tui.requestRender();
       }
@@ -71,6 +79,10 @@ export class CustomFooterComponent implements Component {
     }
 
     this.restoredDefaultFooter = false;
+    if (width <= 0) {
+      this.clearProviderIcon();
+      return [];
+    }
 
     const config = this.deps.config.getCustomFooter();
     const lines = [this.renderPathLine(width, config), this.renderStatsLine(width, config)];
@@ -137,24 +149,39 @@ export class CustomFooterComponent implements Component {
     const usingSubscription = model ? this.isUsingSubscription(model) : false;
     const contextUsage = this.deps.ctx.getContextUsage();
     const contextWindow = contextUsage?.contextWindow ?? model?.contextWindow ?? 0;
-    const subscriptionUsageSegment = this.renderSubscriptionUsageSegment(config, usingSubscription);
-
-    let statsLeft = buildStatsLeft({
+    const usage = this.getSubscriptionUsage(usingSubscription);
+    const statsOptions = {
       totals: calculateUsageTotals(this.deps.ctx.sessionManager.getEntries()),
       display: config.display,
       icons: config.icons,
       contextUsage,
       contextWindow,
       usingSubscription,
-      subscriptionUsageSegment,
       theme: this.deps.theme,
-    });
+    };
+    const buildLeft = (lead: Parameters<typeof buildSubscriptionUsageSegment>[0]['lead']) =>
+      buildStatsLeft({
+        ...statsOptions,
+        subscriptionUsageSegment: usage ? buildSubscriptionUsageSegment({ ...statsOptions, colors: config.colors, lead, usage }) : undefined,
+      });
 
-    let statsLeftWidth = visibleWidth(statsLeft);
-    if (statsLeftWidth > width) {
-      statsLeft = truncateToWidth(statsLeft, width, this.deps.theme.fg('dim', '...'));
-      statsLeftWidth = visibleWidth(statsLeft);
+    const iconFits =
+      usage &&
+      config.display.subscriptionProviderIcon === 'auto' &&
+      this.providerIcon.supported() &&
+      visibleWidth(buildLeft({ kind: 'icon', escape: '' })) <= width;
+    let statsLeft: string;
+    if (iconFits) {
+      const placement = this.providerIcon.place(PROVIDER_ICONS[usage.provider], { columns: 2, rows: 1 });
+      statsLeft = buildLeft({ kind: 'icon', escape: placement });
+    } else {
+      this.clearProviderIcon();
+      statsLeft = buildLeft({ kind: 'text' });
+      if (visibleWidth(statsLeft) > width) {
+        statsLeft = truncateToWidth(statsLeft, width, this.deps.theme.fg('dim', '...'));
+      }
     }
+    const statsLeftWidth = visibleWidth(statsLeft);
 
     const rightWithoutProvider = this.buildModelNameSegment(config);
     let rightSide = rightWithoutProvider;
@@ -203,7 +230,7 @@ export class CustomFooterComponent implements Component {
     return `${modelNameSegment}${this.deps.theme.fg('dim', ` • ${thinkingLabel}`)}`;
   }
 
-  private renderSubscriptionUsageSegment(config: CustomFooterConfig, usingSubscription: boolean): string | undefined {
+  private getSubscriptionUsage(usingSubscription: boolean): SubscriptionUsageSegmentInput | undefined {
     const model = this.deps.ctx.model;
     if (!model || !usingSubscription) return undefined;
 
@@ -218,16 +245,12 @@ export class CustomFooterComponent implements Component {
     const window = pickSubscriptionUsageWindow(windows ?? []);
     if (!window) return undefined;
 
-    return buildSubscriptionUsageSegment({
-      icons: config.icons,
-      theme: this.deps.theme,
-      usage: {
-        provider,
-        responseLabel: response.label,
-        windowLabel: window.label,
-        usedPercent: window.usedPercent,
-        resetDescription: window.resetAt ? this.deps.usageCache.formatResetDescription(window.resetAt) : undefined,
-      },
-    });
+    return {
+      provider,
+      responseLabel: response.label,
+      windowLabel: window.label,
+      usedPercent: window.usedPercent,
+      resetDescription: window.resetAt ? this.deps.usageCache.formatResetDescription(window.resetAt) : undefined,
+    };
   }
 }

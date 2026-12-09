@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { dye } from '@0xkahi/cli-dye';
-import { visibleWidth } from '@earendil-works/pi-tui';
+import { deleteKittyImage, encodeKitty, getCapabilities, setCapabilities, visibleWidth } from '@earendil-works/pi-tui';
 import { AgentActivityState } from '../../src/extensions/custom-footer/agent-activity-state';
 import { AgentDisplayState } from '../../src/extensions/custom-footer/agent-display-state';
 import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-icon/animated-icon-state';
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
-import type { CustomFooterColors } from '../../src/extensions/custom-footer/types';
-import { SubscriptionUsageCache, type UsageResult } from '../../src/libs/subscription-usage';
+import type { CustomFooterColors, CustomFooterDisplay } from '../../src/extensions/custom-footer/types';
+import { PROVIDER_ICONS, SubscriptionUsageCache, type UsageResult } from '../../src/libs/subscription-usage';
+import { KittyImageSlot } from '../../src/libs/terminal-image';
 import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
 
 const colors: CustomFooterColors = {
@@ -25,7 +26,7 @@ const config = {
     cacheRead: 'R ',
     cacheWrite: 'W ',
   },
-  display: { tokens: true, cache: true, agentName: false },
+  display: DEFAULT_CUSTOM_FOOTER_CONFIG.display,
   defaultAgentName: 'DEFAULT',
 };
 
@@ -39,6 +40,11 @@ type ComponentOptions = {
   oauth?: boolean;
   isSubscription?: boolean;
   usageCache?: SubscriptionUsageCache;
+  subscriptionProviderIcon?: CustomFooterDisplay['subscriptionProviderIcon'];
+  enabled?: boolean;
+  write?: (data: string) => void;
+  setFooter?: (footer: undefined) => void;
+  styledStats?: boolean;
 };
 
 function createComponent(options: ComponentOptions = {}): CustomFooterComponent {
@@ -47,16 +53,24 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
   const resolvedConfig = {
     ...config,
     colors: options.colors ?? config.colors,
-    display: { ...config.display, agentName: options.agentName ?? false },
+    display: {
+      ...config.display,
+      agentName: options.agentName ?? false,
+      get subscriptionProviderIcon() {
+        return options.subscriptionProviderIcon ?? config.display.subscriptionProviderIcon;
+      },
+    },
     defaultAgentName: options.defaultAgentName ?? config.defaultAgentName,
   };
 
   return new CustomFooterComponent({
-    tui: { requestRender: () => {}, terminal: { write: () => {} } },
+    tui: { requestRender: () => {}, terminal: { write: options.write ?? (() => {}) } },
     theme: {
       fg: (color: string, text: string) => {
         if (color === 'accent') return `\x1b[36m${text}\x1b[39m`;
         if (color === 'text') return `\x1b[37m${text}\x1b[39m`;
+        if (options.styledStats && color === 'dim') return `\x1b[90m${text}\x1b[39m`;
+        if (options.styledStats && color === 'success') return `\x1b[32m${text}\x1b[39m`;
         return text;
       },
     },
@@ -67,7 +81,9 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
       onBranchChange: () => () => {},
     },
     ctx: {
-      model: { id: 'model-id', provider: options.provider ?? 'test', contextWindow: 128_000, reasoning: false },
+      get model() {
+        return { id: 'model-id', provider: options.provider ?? 'test', contextWindow: 128_000, reasoning: false };
+      },
       modelRegistry: {
         isUsingOAuth: () => options.oauth ?? false,
         getProvider: () => (options.isSubscription === undefined ? undefined : { auth: { oauth: { isSubscription: options.isSubscription } } }),
@@ -78,10 +94,10 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
         getEntries: () => [],
       },
       getContextUsage: () => ({ tokens: 0, contextWindow: 128_000, percent: 0 }),
-      ui: { setFooter: () => {} },
+      ui: { setFooter: options.setFooter ?? (() => {}) },
     },
     config: {
-      isEnabled: () => true,
+      isEnabled: () => options.enabled ?? true,
       getCustomFooter: () => resolvedConfig,
     },
     agentDisplayState,
@@ -157,14 +173,18 @@ describe('CustomFooterComponent styling', () => {
 
   test('hides usage on expired and shows the soonest reset on ok', async () => {
     dye.setEnabled(false);
-    let result: UsageResult = { status: 'ok', label: 'Claude', windows: [
-      { label: 'Week', usedPercent: 80, resetAt: new Date(100000) },
-      { label: '5h', usedPercent: 25, resetAt: new Date(50000) },
-    ] };
+    let result: UsageResult = {
+      status: 'ok',
+      label: 'Claude',
+      windows: [
+        { label: 'Week', usedPercent: 80, resetAt: new Date(100000) },
+        { label: '5h', usedPercent: 25, resetAt: new Date(50000) },
+      ],
+    };
     const usageCache = new SubscriptionUsageCache({ api: { fetchUsage: async () => result }, now: () => 0 });
     usageCache.refresh('anthropic');
     await new Promise(resolve => setTimeout(resolve, 0));
-    const component = createComponent({ provider: 'anthropic', oauth: true, isSubscription: true, usageCache });
+    const component = createComponent({ provider: 'anthropic', oauth: true, isSubscription: true, usageCache, subscriptionProviderIcon: 'none' });
     expect(component.render(200)[1]).toContain('Claude 5h');
     expect(component.render(200)[1]).not.toContain('Week');
     for (const status of ['network', 'http-error', 'unavailable', 'no-auth', 'expired'] as const) {
@@ -246,9 +266,7 @@ describe('CustomFooterComponent styling', () => {
 
   test('renders sanitized and terminal-width-truncated event names', () => {
     dye.setEnabled(false);
-    const [longLine] = createComponent({ agentName: true, event: { agentName: '\x1b[31mVERY-LONG-AGENT-NAME\x1b[0m' } }).render(
-      200,
-    );
+    const [longLine] = createComponent({ agentName: true, event: { agentName: '\x1b[31mVERY-LONG-AGENT-NAME\x1b[0m' } }).render(200);
     const [wideLine] = createComponent({ agentName: true, event: { agentName: '  界界界界界界\n' } }).render(200);
 
     expect(dye.strip(longLine!)).toBe(' VERY-LONG-...  DIR demo (main) • session-name');
@@ -264,19 +282,231 @@ describe('CustomFooterComponent styling', () => {
   });
 });
 
+describe('CustomFooterComponent provider icons', () => {
+  let previousCapabilities: ReturnType<typeof getCapabilities>;
+  let usageCache: SubscriptionUsageCache;
+  const components: CustomFooterComponent[] = [];
+
+  beforeEach(async () => {
+    previousCapabilities = getCapabilities();
+    setCapabilities({ ...previousCapabilities, images: 'kitty' });
+    dye.setEnabled(true);
+    usageCache = new SubscriptionUsageCache({
+      api: {
+        fetchUsage: async strategy => ({ status: 'ok', label: strategy.label, windows: [{ label: '5h', usedPercent: 25 }] }),
+      },
+      now: () => 0,
+    });
+    usageCache.refresh('anthropic');
+    await Bun.sleep(0);
+  });
+
+  afterEach(() => {
+    for (const component of components.splice(0)) component.dispose();
+    setCapabilities(previousCapabilities);
+    dye.setEnabled(undefined);
+  });
+
+  function subscriptionComponent(options: ComponentOptions = {}) {
+    Object.assign(options, { provider: 'anthropic', oauth: true, isSubscription: true, usageCache });
+    const component = createComponent(options);
+    components.push(component);
+    return component;
+  }
+
+  function requireStatsLine(lines: string[]): string {
+    const line = lines[1];
+    if (line === undefined) throw new Error('Expected a stats line');
+    return line;
+  }
+
+  function imageId(line: string): number {
+    const match = line.match(new RegExp(`${String.fromCharCode(27)}_G[^;]*,i=(\\d+)[,;]`));
+    if (!match) throw new Error('Expected a Kitty placement with an image ID');
+    return Number(match[1]);
+  }
+
+  test('replaces the label with the two-column Kitty logo without adding a row', () => {
+    const lines = subscriptionComponent().render(80);
+    const statsLine = requireStatsLine(lines);
+    const placement = encodeKitty(PROVIDER_ICONS.anthropic, { columns: 2, rows: 1, imageId: imageId(statsLine), moveCursor: false });
+    const baseline = subscriptionComponent({ subscriptionProviderIcon: 'none' }).render(80);
+    expect(lines).toHaveLength(baseline.length);
+    expect(lines[0]).toBe(baseline[0]);
+    expect(dye.strip(statsLine.replace(placement, ''))).toContain('•    5h ▰▰▱▱▱▱▱▱ 25%');
+    expect(statsLine).toContain(`${placement}   `);
+    expect(statsLine).not.toContain('Claude');
+    expect(visibleWidth(statsLine)).toBe(80);
+  });
+
+  test('none retains the text label on Kitty', () => {
+    const statsLine = requireStatsLine(subscriptionComponent({ subscriptionProviderIcon: 'none' }).render(80));
+    expect(dye.strip(statsLine)).toContain('• Claude 5h');
+    expect(statsLine).not.toContain('\x1b_G');
+  });
+
+  test('auto retains the text label without Kitty support', () => {
+    setCapabilities({ ...previousCapabilities, images: null });
+    const statsLine = requireStatsLine(subscriptionComponent().render(80));
+    expect(dye.strip(statsLine)).toContain('• Claude 5h');
+    expect(statsLine).not.toContain('\x1b_G');
+  });
+
+  test('narrow width falls back to truncated text without placing or deleting an image', () => {
+    const write = mock((_data: string) => {});
+    const place = spyOn(KittyImageSlot.prototype, 'place');
+    try {
+      const width = 35;
+      const narrowLine = requireStatsLine(subscriptionComponent({ write }).render(width));
+      expect(narrowLine).not.toContain('\x1b_G');
+      expect(dye.strip(narrowLine)).toContain('Claude');
+      expect(dye.strip(narrowLine)).toEndWith('...');
+      expect(visibleWidth(narrowLine)).toBeLessThanOrEqual(width);
+      expect(place).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      place.mockRestore();
+    }
+  });
+
+  test('narrow width removes a previously shown image', () => {
+    const write = mock((_data: string) => {});
+    const component = subscriptionComponent({ write });
+    const width = 35;
+    const id = imageId(requireStatsLine(component.render(80)));
+    const narrowLine = requireStatsLine(component.render(width));
+    expect(narrowLine).not.toContain('\x1b_G');
+    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+  });
+
+  test('switching to a model without usage deletes the old image once', () => {
+    const write = mock((_data: string) => {});
+    const options: ComponentOptions = { write };
+    const component = subscriptionComponent(options);
+    const id = imageId(requireStatsLine(component.render(80)));
+    options.provider = 'test';
+    expect(component.render(80)[1]).not.toContain('\x1b_G');
+    expect(component.render(80)[1]).not.toContain('\x1b_G');
+    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+  });
+
+  test('switching providers replaces the logo under the same image ID without a delete', async () => {
+    usageCache.refresh('openai-codex');
+    await Bun.sleep(0);
+    const write = mock((_data: string) => {});
+    const options: ComponentOptions = { write };
+    const component = subscriptionComponent(options);
+    const initial = requireStatsLine(component.render(80));
+    const id = imageId(initial);
+    expect(initial).toContain(encodeKitty(PROVIDER_ICONS.anthropic, { columns: 2, rows: 1, imageId: id, moveCursor: false }));
+
+    options.provider = 'openai-codex';
+    const switched = requireStatsLine(component.render(80));
+    expect(switched).toContain(encodeKitty(PROVIDER_ICONS['openai-codex'], { columns: 2, rows: 1, imageId: id, moveCursor: false }));
+    expect(switched).not.toContain(PROVIDER_ICONS.anthropic);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('changing icon mode from auto to none deletes the shown image', () => {
+    const write = mock((_data: string) => {});
+    const options: ComponentOptions = { write, subscriptionProviderIcon: 'auto' };
+    const component = subscriptionComponent(options);
+    const id = imageId(requireStatsLine(component.render(80)));
+
+    options.subscriptionProviderIcon = 'none';
+    const statsLine = requireStatsLine(component.render(80));
+    expect(dye.strip(statsLine)).toContain('• Claude 5h');
+    expect(statsLine).not.toContain('\x1b_G');
+    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+  });
+
+  test('rendering at zero width deletes the shown image', () => {
+    const write = mock((_data: string) => {});
+    const component = subscriptionComponent({ write });
+    const id = imageId(requireStatsLine(component.render(80)));
+    expect(component.render(0)).toEqual([]);
+    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+  });
+
+  test('disabling the footer deletes the image before restoring the default footer', () => {
+    const write = mock((_data: string) => {});
+    const setFooter = mock((_footer: undefined) => {});
+    const options = { enabled: true, write, setFooter };
+    const component = subscriptionComponent(options);
+    const id = imageId(requireStatsLine(component.render(80)));
+    setFooter.mockImplementation(() => {
+      expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+    });
+
+    options.enabled = false;
+    expect(component.render(80)).toEqual([]);
+    component.dispose();
+    expect(setFooter.mock.calls).toEqual([[undefined]]);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  test('disposing the footer deletes a shown image once', () => {
+    const write = mock((_data: string) => {});
+    const component = subscriptionComponent({ write });
+    const id = imageId(requireStatsLine(component.render(80)));
+    component.dispose();
+    component.dispose();
+    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+  });
+
+  test('rendering after disposal returns no lines and does not place an image', () => {
+    const component = subscriptionComponent();
+    expect(requireStatsLine(component.render(80))).toContain('\x1b_G');
+    component.dispose();
+    const place = spyOn(KittyImageSlot.prototype, 'place');
+    try {
+      expect(component.render(80)).toEqual([]);
+      expect(place).not.toHaveBeenCalled();
+    } finally {
+      place.mockRestore();
+    }
+  });
+
+  test('the icon-bearing stats line closes all SGR styles without a host reset', () => {
+    const component = subscriptionComponent({ styledStats: true, colors: { ...colors, subUsageLow: '#123456' } });
+    const statsLine = requireStatsLine(component.render(80));
+    expect(statsLine).toContain('\x1b_G');
+    expect(statsLine).toContain('\x1b[38;2;18;52;86m▰▰');
+    const sgr = new RegExp(`${String.fromCharCode(27)}\\[([0-9;]*)m`, 'g');
+    const sequences = [...statsLine.matchAll(sgr)];
+    expect(sequences.length).toBeGreaterThan(2);
+    let foregroundActive = false;
+    for (const [, code] of sequences) {
+      if (code === '' || code === '0' || code === '39') foregroundActive = false;
+      else {
+        expect(code).toMatch(/^(?:90|38;2;\d+;\d+;\d+)$/);
+        foregroundActive = true;
+      }
+    }
+    expect(foregroundActive).toBe(false);
+  });
+});
+
 test('GO is a subscription with GO usage; Zen is neither', async () => {
   dye.setEnabled(true);
   try {
-    const usageCache = new SubscriptionUsageCache({ now: () => 0, api: { fetchUsage: async () => ({
-      status: 'ok', label: 'OC-GO', windows: [
-        { label: 'Week', usedPercent: 2.4, resetAt: new Date(100000) },
-        { label: '5h', usedPercent: 1.8, resetAt: new Date(50000) },
-      ],
-    }) } });
+    const usageCache = new SubscriptionUsageCache({
+      now: () => 0,
+      api: {
+        fetchUsage: async () => ({
+          status: 'ok',
+          label: 'OC-GO',
+          windows: [
+            { label: 'Week', usedPercent: 2.4, resetAt: new Date(100000) },
+            { label: '5h', usedPercent: 1.8, resetAt: new Date(50000) },
+          ],
+        }),
+      },
+    });
     usageCache.refresh('opencode-go');
     await Bun.sleep(0);
     for (const provider of ['opencode-go', 'opencode']) {
-      const component = createComponent({ provider, usageCache });
+      const component = createComponent({ provider, usageCache, subscriptionProviderIcon: 'none' });
       try {
         const line = component.render(200)[1]!;
         if (provider === 'opencode-go') {

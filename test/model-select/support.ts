@@ -76,6 +76,7 @@ export function fakeTui(showHardwareCursor = true): FakeTui {
     requestRender: () => void tui.renders++,
     getShowHardwareCursor: () => showHardwareCursor,
     resets: () => tui.writes.filter(write => write === CURSOR_RESET).length,
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI cursor shape sequences begin with ESC.
     lastCursorWrite: () => tui.writes.findLast(write => /^\x1b\[\d q$/.test(write)),
   };
   return tui;
@@ -100,6 +101,7 @@ export function openPicker(overrides: PickerOptions = {}, tui: FakeTui = fakeTui
     initialSearch: '',
     onDone: (result: Model<Api> | null) => void results.push(result),
     ...rest,
+    usageBar: { style: 'segmented' },
     usageCache: new SubscriptionUsageCache({ api: { fetchUsage: async strategy => ({ status: 'no-auth', label: strategy.label }) } }),
     frame: frame ?? 'inline',
   } as never);
