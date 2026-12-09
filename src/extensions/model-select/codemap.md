@@ -40,7 +40,7 @@ This extension implements the `/select-model` command and its interactive picker
    - If no UI is available and there is no exact match, a warning is shown and the picker exits.
 
 4. **Dialog path**
-   - If no exact match is found and a UI is present, the extension loads the `model_select` config.
+   - If no exact match is found and a UI is present, the extension loads the `model_select` config and resolves Usage bar style and severity colors from `custom_footer`, even if the custom footer is disabled.
    - `buildModelLists` refreshes the registry, applies `provider_filter` only to the Search tab, sorts search items with the current model first, and validates configured favourites.
    - Favourites must exist in the registry and have configured auth; missing or unauthenticated entries are collected as warnings and omitted from the list.
    - Accepted favourites retain exact group memberships; the ordered `groups` config defines the visible group tabs. Duplicate favourite models are deduplicated by provider/id, and duplicate group names are collapsed while preserving configured order.

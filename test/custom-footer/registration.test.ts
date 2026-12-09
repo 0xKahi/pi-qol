@@ -1,5 +1,6 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, mock, spyOn, test } from 'bun:test';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { deleteKittyImage, getCapabilities, setCapabilities } from '@earendil-works/pi-tui';
 import type { ConfigLoader } from '../../src/config-loader';
 import { SET_AGENT_NAME_EVENT_ID } from '../../src/constants';
 import { registerCustomFooter } from '../../src/extensions/custom-footer';
@@ -7,10 +8,11 @@ import type { AnimatedIconSetting } from '../../src/extensions/custom-footer/ani
 import type { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import type { CustomFooterComponentDeps } from '../../src/extensions/custom-footer/types';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
+import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
 
 type Handler = (...args: any[]) => any;
 
-function harness() {
+function harness(usageCache = new SubscriptionUsageCache()) {
   const handlers = new Map<string, Handler[]>();
   const eventHandlers = new Map<string, Handler>();
   const pi = {
@@ -23,9 +25,13 @@ function harness() {
   let enabled = true;
   const config = {
     isEnabled: () => enabled,
-    getCustomFooter: () => ({ defaultAgentName, display: { animatedIcon } }),
+    getCustomFooter: () => ({
+      ...DEFAULT_CUSTOM_FOOTER_CONFIG,
+      defaultAgentName,
+      display: { ...DEFAULT_CUSTOM_FOOTER_CONFIG.display, animatedIcon },
+    }),
   } as unknown as ConfigLoader;
-  registerCustomFooter(pi, { config, usageCache: new SubscriptionUsageCache() });
+  registerCustomFooter(pi, { config, usageCache });
   return {
     handlers,
     eventHandlers,
@@ -40,7 +46,12 @@ function harness() {
 
 function startSession(app: ReturnType<typeof harness>) {
   let factory: ((...args: any[]) => CustomFooterComponent) | undefined;
-  const ctx = { ui: { setFooter: (value: typeof factory) => (factory = value) } };
+  const ctx = {
+    model: { id: 'model-id', provider: 'opencode-go', contextWindow: 128_000, reasoning: false },
+    sessionManager: { getCwd: () => '/repo/demo', getSessionName: () => undefined, getEntries: () => [] },
+    getContextUsage: () => undefined,
+    ui: { setFooter: (value: typeof factory) => (factory = value) },
+  };
   app.handlers.get('session_start')?.[0]?.({}, ctx);
   return { ctx, getFactory: () => factory };
 }
@@ -49,8 +60,9 @@ function createComponent(factory: (...args: any[]) => CustomFooterComponent) {
   let renders = 0;
   let branchListener: (() => void) | undefined;
   let branchUnsubscribed = false;
+  const write = mock((_data: string) => {});
   const component = factory(
-    { requestRender: () => renders++ },
+    { requestRender: () => renders++, terminal: { write } },
     { fg: (_color: string, text: string) => text },
     {
       getGitBranch: () => null,
@@ -68,6 +80,7 @@ function createComponent(factory: (...args: any[]) => CustomFooterComponent) {
   const { agentActivityState, animatedIconState } = (component as unknown as { deps: CustomFooterComponentDeps }).deps;
   return {
     component,
+    write,
     agentActivityState,
     animatedIconState,
     renders: () => renders,
@@ -95,6 +108,33 @@ describe('custom footer registration', () => {
     app.emit('session_shutdown');
     expect(state.isWorking()).toBe(false);
     mounted.component.dispose();
+  });
+
+  test('session_shutdown clears a placed provider icon', async () => {
+    const usageCache = new SubscriptionUsageCache({
+      api: { fetchUsage: async () => ({ status: 'ok', label: 'OC-GO', windows: [{ label: '5h', usedPercent: 25 }] }) },
+      now: () => 0,
+    });
+    usageCache.refresh('opencode-go');
+    await Bun.sleep(0);
+    const app = harness(usageCache);
+    const factory = startSession(app).getFactory();
+    if (!factory) throw new Error('Expected the custom footer factory');
+
+    const { component, write } = createComponent(factory);
+    const capabilities = getCapabilities();
+    setCapabilities({ ...capabilities, images: 'kitty' });
+    try {
+      const statsLine = component.render(80)[1];
+      expect(statsLine).toContain('\x1b_G');
+      const id = statsLine?.match(/,i=(\d+)[,;]/)?.[1];
+      if (!id) throw new Error('Expected a Kitty placement with an image ID');
+      app.emit('session_shutdown');
+      expect(write.mock.calls).toEqual([[deleteKittyImage(Number(id))]]);
+    } finally {
+      component.dispose();
+      setCapabilities(capabilities);
+    }
   });
 
   test('starts idle with the configured icon even if the footer is already installed or disabled', () => {

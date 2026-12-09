@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-This directory contains build-time and maintenance scripts for the `pi-qol` project. Its current job is to generate the JSON Schema document that describes the extension's configuration format from the canonical Zod schema defined in the source tree.
+This directory contains build-time and maintenance scripts for the `pi-qol` project. It generates the configuration JSON Schema from the canonical Zod schema and pre-encodes terminal icons so they need no runtime image tooling.
 
 ## Design Patterns
 
@@ -20,6 +20,10 @@ This directory contains build-time and maintenance scripts for the `pi-qol` proj
 5. The function merges schema metadata (`$schema`, `$id`, `title`, `description`) on top of the generated schema.
 6. `main()` serializes the result with `JSON.stringify(..., null, 2)` and writes it to `assets/config.schema.json` via `Bun.write()`.
 7. A success message is logged to the console.
+
+## Provider Icons
+
+Run `bun run buildProviderIcons` from the repository root after changing an SVG or PNG in `scripts/provider-icons/`. The dev-only `build-provider-icons.ts` script uses `rsvg-convert` to rasterize SVGs and ImageMagick 7 (`magick`) to resize PNG sources, center all logos on transparent 36×36 canvases, and strip PNG metadata. It writes the base64 PNGs to `src/libs/subscription-usage/provider-icons.ts`, which ships with the extension; neither tool is needed at runtime.
 
 ## Integration Points
 

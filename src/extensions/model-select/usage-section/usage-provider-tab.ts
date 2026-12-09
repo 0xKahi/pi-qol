@@ -8,12 +8,14 @@ import {
   formatResetDescription,
   providerUsageColor,
   type RateWindow,
-  renderProgressBar,
+  renderUsageBar,
   type SubscriptionProvider,
   type SubscriptionUsageCache,
+  USAGE_BAR_WIDTH,
   type UsageCacheEntry,
   type UsageResult,
 } from '../../../libs/subscription-usage';
+import type { UsageBarSettings } from '../types';
 
 function statusMessage(result: UsageResult | undefined): string | undefined {
   switch (result?.status) {
@@ -53,6 +55,7 @@ export class UsageProviderTab implements ModalTab {
     private readonly cache: SubscriptionUsageCache,
     public readonly provider: SubscriptionProvider,
     private readonly providerName: string,
+    private readonly usageBar: UsageBarSettings,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -152,8 +155,12 @@ export class UsageProviderTab implements ModalTab {
   private renderWindow(window: RateWindow, selected: boolean, labelWidth: number, now: number, color: string): string {
     const foreground = dye.hex(color);
     const colorize = (text: string) => dye.colorize(text, { fg: foreground });
-    const bar = renderProgressBar(window.usedPercent);
-    const progress = colorize(bar.filled) + this.theme.fg('dim', bar.empty);
+    const progress = renderUsageBar(window.usedPercent, {
+      ...this.usageBar,
+      width: USAGE_BAR_WIDTH.modal,
+      provider: this.provider,
+      theme: this.theme,
+    });
     const reset = window.resetAt === undefined ? '' : this.theme.fg('dim', ` resets ${formatResetDescription(window.resetAt, now)}`);
     const pace = computePace(window, now)?.pace;
     const paceText =

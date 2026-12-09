@@ -4,9 +4,9 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { ModelFormatter } from '../../src/extensions/model-select/model-formatter';
 import { ModelSelectModal } from '../../src/extensions/model-select/model-select-modal';
+import type { DialogOptions, ModelGroupList, ModelItem } from '../../src/extensions/model-select/types';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
 import { fakeTui, isolateConfig, realKeybindings } from './support';
-import type { DialogOptions, ModelGroupList, ModelItem } from '../../src/extensions/model-select/types';
 
 function model(provider: string, id: string): Model<Api> {
   return {
@@ -59,6 +59,7 @@ function createDialog(
     onDone,
     ...overrides,
     usageCache,
+    usageBar: { style: 'segmented' },
     frame: overrides.frame === 'bordered' ? 'bordered' : 'inline',
   });
 }
@@ -74,10 +75,14 @@ function groups(...entries: Array<[string, ModelItem[]]>): ModelGroupList[] {
 describe('model-select dialog', () => {
   test('opens on Select Model without fetching; query and confirmation survive visiting Usage', async () => {
     const calls: string[] = [];
-    const cache = new SubscriptionUsageCache({ api: { fetchUsage: async strategy => {
-      calls.push(strategy.provider);
-      return { status: 'no-auth', label: strategy.label };
-    } } });
+    const cache = new SubscriptionUsageCache({
+      api: {
+        fetchUsage: async strategy => {
+          calls.push(strategy.provider);
+          return { status: 'no-auth', label: strategy.label };
+        },
+      },
+    });
     const chosen = item('claude');
     const selected: Array<Model<Api> | null> = [];
     const dialog = createDialog({ favouriteItems: [chosen], searchItems: [chosen], initialSearch: 'cla' }, result => selected.push(result), cache);
@@ -98,10 +103,14 @@ describe('model-select dialog', () => {
 
   test('confirming without visiting Usage makes no requests', async () => {
     let requests = 0;
-    const cache = new SubscriptionUsageCache({ api: { fetchUsage: async strategy => {
-      requests++;
-      return { status: 'no-auth', label: strategy.label };
-    } } });
+    const cache = new SubscriptionUsageCache({
+      api: {
+        fetchUsage: async strategy => {
+          requests++;
+          return { status: 'no-auth', label: strategy.label };
+        },
+      },
+    });
     const selected: Array<Model<Api> | null> = [];
     const chosen = item('alpha');
     const dialog = createDialog({ favouriteItems: [chosen] }, result => selected.push(result), cache);
@@ -144,18 +153,36 @@ describe('model-select dialog', () => {
         ensureFresh: () => undefined,
         subscribe: (fn: () => void) => {
           listener = fn;
-          return () => { unsubscribed++; listener = undefined; };
+          return () => {
+            unsubscribed++;
+            listener = undefined;
+          };
         },
       } as unknown as SubscriptionUsageCache;
       const modal = new ModelSelectModal({ ...fakeTui(), requestRender: () => renders++ } as never, theme, realKeybindings(), {
-        cwd: env.cwd, currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
-        hideGroupTabs: false, hideSearchTab: false, providerFilter: [], configWarnings: [], initialSearch: '', frame: 'inline', usageCache: cache,
+        cwd: env.cwd,
+        currentModel: undefined,
+        favouriteItems: [],
+        favouriteLabel: 'Favourites',
+        favouriteWarnings: [],
+        groupLists: [],
+        searchItems: [],
+        hideGroupTabs: false,
+        hideSearchTab: false,
+        providerFilter: [],
+        configWarnings: [],
+        initialSearch: '',
+        frame: 'inline',
+        usageCache: cache,
+        usageBar: { style: 'segmented' },
         onDone: result => results.push(result),
         scheduleTick: (callback, intervalMs) => {
           expect(intervalMs).toBe(1000);
           expect(tick).toBeUndefined();
           tick = callback;
-          return () => { cancelled++; };
+          return () => {
+            cancelled++;
+          };
         },
       });
       tick?.();
@@ -188,13 +215,30 @@ describe('model-select dialog', () => {
   test('cache updates request renders and completion unsubscribes', () => {
     let listener: (() => void) | undefined;
     let renders = 0;
-    const cache = { subscribe: (fn: () => void) => {
-      listener = fn;
-      return () => { listener = undefined; };
-    } } as unknown as SubscriptionUsageCache;
+    const cache = {
+      subscribe: (fn: () => void) => {
+        listener = fn;
+        return () => {
+          listener = undefined;
+        };
+      },
+    } as unknown as SubscriptionUsageCache;
     const dialog = new ModelSelectModal({ ...fakeTui(), requestRender: () => renders++ } as never, theme, realKeybindings(), {
-      cwd: env.cwd, currentModel: undefined, favouriteItems: [], favouriteLabel: 'Favourites', favouriteWarnings: [], groupLists: [], searchItems: [],
-      hideGroupTabs: false, hideSearchTab: false, providerFilter: [], configWarnings: [], initialSearch: '', frame: 'inline', usageCache: cache,
+      cwd: env.cwd,
+      currentModel: undefined,
+      favouriteItems: [],
+      favouriteLabel: 'Favourites',
+      favouriteWarnings: [],
+      groupLists: [],
+      searchItems: [],
+      hideGroupTabs: false,
+      hideSearchTab: false,
+      providerFilter: [],
+      configWarnings: [],
+      initialSearch: '',
+      frame: 'inline',
+      usageCache: cache,
+      usageBar: { style: 'segmented' },
       onDone: () => undefined,
     });
     listener?.();

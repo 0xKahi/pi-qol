@@ -1,9 +1,8 @@
 import { dye } from '@0xkahi/cli-dye';
 import type { Usage } from '@earendil-works/pi-ai';
 import type { ContextUsage, SessionEntry } from '@earendil-works/pi-coding-agent';
-import { clampPercent, providerUsageColor, renderProgressBar } from '../../libs/subscription-usage';
-import { EMPTY_BAR_ICON, FILLED_BAR_ICON, SUBSCRIPTION_BAR_WIDTH } from './constants';
-import type { CustomFooterDisplay, CustomFooterIcons, FooterTheme, SupportedProvider, UsageTotals } from './types';
+import { clampPercent, providerUsageColor, renderUsageBar, USAGE_BAR_WIDTH } from '../../libs/subscription-usage';
+import type { CustomFooterColors, CustomFooterDisplay, CustomFooterIcons, FooterTheme, SupportedProvider, UsageTotals } from './types';
 
 export type SubscriptionUsageSegmentInput = {
   provider: SupportedProvider;
@@ -67,26 +66,39 @@ function addUsageToTotals(totals: UsageTotals, usage: Usage): void {
 }
 
 export function buildSubscriptionUsageSegment({
+  colors,
+  display,
   icons,
+  lead,
   theme,
   usage,
 }: {
+  colors: Pick<CustomFooterColors, 'subUsageLow' | 'subUsageMedium' | 'subUsageHigh'>;
+  display: Pick<CustomFooterDisplay, 'legacyUsageBar'>;
   icons: Pick<CustomFooterIcons, 'refresh'>;
+  lead: { kind: 'text' } | { kind: 'icon'; escape: string };
   theme: FooterTheme;
   usage: SubscriptionUsageSegmentInput;
 }): string {
   const providerColor = providerUsageColor(usage.provider);
   const pct = clampPercent(usage.usedPercent);
   const roundedPercent = Math.round(pct).toString();
-  const bar = renderProgressBar(pct, SUBSCRIPTION_BAR_WIDTH, { filled: FILLED_BAR_ICON, empty: EMPTY_BAR_ICON });
+  const style = display.legacyUsageBar ? 'legacy' : 'segmented';
+  const bar = renderUsageBar(pct, {
+    style,
+    width: USAGE_BAR_WIDTH.footer[style],
+    provider: usage.provider,
+    colors: { low: colors.subUsageLow, medium: colors.subUsageMedium, high: colors.subUsageHigh },
+    theme,
+  });
   const foreground = dye.hex(providerColor);
 
   const resetParts = usage.resetDescription ? [icons.refresh, usage.resetDescription].filter(Boolean).join(' ') : '';
 
   return [
-    dye.colorize(usage.responseLabel, { fg: foreground }),
+    lead.kind === 'icon' ? `${lead.escape}  ` : dye.colorize(usage.responseLabel, { fg: foreground }),
     dye.colorize(usage.windowLabel, { fg: foreground }),
-    `${dye.colorize(bar.filled, { fg: foreground })}${theme.fg('dim', bar.empty)}`,
+    bar,
     dye.colorize(`${roundedPercent}%`, { fg: foreground }),
     resetParts ? theme.fg('dim', resetParts) : undefined,
   ]

@@ -1,5 +1,6 @@
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { ModalFrame } from '../../libs/modal';
+import type { UsageBarColors, UsageBarStyle } from '../../libs/subscription-usage';
 import type { ReasoningLevel } from '../../schemas/shared-config.schema';
 
 export type ModelItem = {
@@ -23,6 +24,8 @@ export type ModelLists = {
 export type TabIdentity = { kind: 'favourites' } | { kind: 'group'; name: string } | { kind: 'search' };
 
 export type DialogResult = Model<Api> | null;
+
+export type UsageBarSettings = { style: UsageBarStyle; colors?: UsageBarColors };
 
 export type DialogOptions = {
   currentModel: Model<Api> | undefined;
