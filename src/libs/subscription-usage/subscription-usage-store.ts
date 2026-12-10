@@ -109,7 +109,7 @@ export class MemorySubscriptionUsageStore implements SubscriptionUsageStore {
   }
 }
 
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SUBSCRIPTION_USAGE_LOCK_STALE_MS } from './subscription-usage-api.util';
 
@@ -119,7 +119,8 @@ export class FileSubscriptionUsageStore implements SubscriptionUsageStore {
   private readonly now: () => number;
   private readonly lockStaleMs: number;
   private readonly entries = new Map<SubscriptionProvider, { ino: number; mtimeMs: number; size: number; entry: SharedUsageEntry | undefined }>();
-  private readonly ownedLocks = new Map<SubscriptionProvider, number>();
+  // Ownership is a random token stored in the lock file; inode numbers are reused immediately on Linux.
+  private readonly ownedLocks = new Map<SubscriptionProvider, { token: string; written: boolean }>();
 
   constructor(
     private readonly dir: string,
@@ -201,15 +202,16 @@ export class FileSubscriptionUsageStore implements SubscriptionUsageStore {
         continue;
       }
       try {
-        this.ownedLocks.set(provider, fstatSync(fd).ino);
+        const token = `${process.pid}.${Math.random().toString(36).slice(2)}.${Math.random().toString(36).slice(2)}`;
+        let written = false;
         try {
-          writeFileSync(fd, JSON.stringify({ pid: process.pid, createdAt: this.now() }));
+          writeFileSync(fd, JSON.stringify({ pid: process.pid, createdAt: this.now(), token }));
+          written = true;
         } catch {
           // Exclusive creation acquired the claim even if optional metadata cannot be written.
         }
+        this.ownedLocks.set(provider, { token, written });
         return true;
-      } catch {
-        return false;
       } finally {
         try {
           closeSync(fd);
@@ -222,12 +224,14 @@ export class FileSubscriptionUsageStore implements SubscriptionUsageStore {
   }
 
   unlock(provider: SubscriptionProvider): void {
-    const ino = this.ownedLocks.get(provider);
-    if (ino === undefined) return;
+    const owned = this.ownedLocks.get(provider);
+    if (owned === undefined) return;
     this.ownedLocks.delete(provider);
     try {
       const path = join(this.dir, `${provider}.lock`);
-      if (statSync(path).ino === ino) unlinkSync(path);
+      const text = readFileSync(path, 'utf8');
+      const ours = owned.written ? (JSON.parse(text) as { token?: unknown }).token === owned.token : text === '';
+      if (ours) unlinkSync(path);
     } catch {
       // Missing, replaced or inaccessible claims require no action.
     }
