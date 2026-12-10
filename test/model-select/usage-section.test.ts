@@ -241,9 +241,10 @@ test('provider preselection and provider tab cycling, with no filter and q dismi
 });
 
 test('activation reuses TTL cache and raw r forces only the active provider refresh', async () => {
+  let time = now;
   const calls: string[] = [];
   const cache = new SubscriptionUsageCache({
-    now: () => now,
+    now: () => time,
     api: {
       fetchUsage: async strategy => {
         calls.push(strategy.provider);
@@ -251,7 +252,7 @@ test('activation reuses TTL cache and raw r forces only the active provider refr
       },
     },
   });
-  const section = createUsageSection(tui as never, theme, keys, { cache, usageBar, onDone: () => undefined, now: () => now });
+  const section = createUsageSection(tui as never, theme, keys, { cache, usageBar, onDone: () => undefined, now: () => time });
   expect(calls).toEqual([]);
   section.onActivate?.();
   await Bun.sleep(0);
@@ -259,6 +260,12 @@ test('activation reuses TTL cache and raw r forces only the active provider refr
   section.onActivate?.();
   await Bun.sleep(0);
   expect(calls.length).toBe(3);
+  time += 5000;
+  section.dialog.handleInput('r');
+  await Bun.sleep(0);
+  expect(calls.length).toBe(3);
+  expect(section.dialog.render(160).join('\n')).not.toContain('refreshing…');
+  time += 10000;
   section.dialog.handleInput('r');
   const refreshing = section.dialog.render(160).join('\n');
   expect(refreshing).toContain('refreshing…');

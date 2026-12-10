@@ -5,6 +5,8 @@ import { OpenCodeGoUsageStrategy } from './strategy/opencode-go-usage.strategy';
 
 export const SUBSCRIPTION_USAGE_FETCH_TIMEOUT_MS = 10_000;
 export const SUBSCRIPTION_USAGE_TTL_MS = 60_000;
+export const SUBSCRIPTION_USAGE_MIN_FORCED_REFRESH_MS = 15_000;
+export const SUBSCRIPTION_USAGE_LOCK_STALE_MS = 15_000;
 
 export type SubscriptionProvider = 'anthropic' | 'openai-codex' | 'opencode-go';
 export const SUBSCRIPTION_PROVIDERS: readonly { provider: SubscriptionProvider; label: string }[] = [
