@@ -59,7 +59,15 @@ export class PathUtil {
     return PathUtil.findFile(path.join(getAgentDir(), 'auth.json'));
   }
 
+  static subscriptionUsageCacheDir(): string {
+    return path.join(PathUtil.getExtensionDir([getAgentDir()]), 'usage-cache');
+  }
+
+  private static getExtensionDir(paths: string[]): string {
+    return path.join(...paths, 'extensions', EXTENSION_ID);
+  }
+
   private static getExtensionConfig(paths: string[]): string {
-    return path.join(...paths, 'extensions', EXTENSION_ID, 'config.json');
+    return path.join(PathUtil.getExtensionDir(paths), 'config.json');
   }
 }

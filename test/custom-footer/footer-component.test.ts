@@ -181,7 +181,7 @@ describe('CustomFooterComponent styling', () => {
         { label: '5h', usedPercent: 25, resetAt: new Date(50000) },
       ],
     };
-    const usageCache = new SubscriptionUsageCache({ api: { fetchUsage: async () => result }, now: () => 0 });
+    const usageCache = new SubscriptionUsageCache({ api: { fetchUsage: async () => result }, now: () => 0, minForcedRefreshMs: 0 });
     usageCache.refresh('anthropic');
     await new Promise(resolve => setTimeout(resolve, 0));
     const component = createComponent({ provider: 'anthropic', oauth: true, isSubscription: true, usageCache, subscriptionProviderIcon: 'none' });

@@ -8,4 +8,5 @@ export * from './strategy/openai-codex-usage.strategy';
 export * from './strategy/opencode-go-usage.strategy';
 export * from './subscription-usage-api.util';
 export * from './subscription-usage-cache';
+export * from './subscription-usage-store';
 export * from './usage-bar';

@@ -118,8 +118,12 @@ The first time the Usage section becomes active in an opening, the system SHALL 
 - **THEN** the cached result is shown without a new request for that provider
 
 #### Scenario: Manual refresh
-- **WHEN** the user presses `r` on the `Claude` tab
+- **WHEN** the user presses `r` on the `Claude` tab and the latest Claude fetch attempt by any pi session is more than 15 seconds old
 - **THEN** Claude usage is fetched again, even if the cached result is still fresh, and the tab updates when the fetch completes
+
+#### Scenario: Manual refresh too soon
+- **WHEN** the user presses `r` on the `Claude` tab within 15 seconds of the latest Claude fetch attempt by any pi session
+- **THEN** no request is made and the tab keeps showing the cached Claude result
 
 ### Requirement: Usage section navigation
 The Usage section SHALL use Vim-style navigation (`j`/`k` and arrow keys to move between rows, `gg`/`G` for first and last row, `Esc`/`q` to close). It SHALL have no text filter. Its help footer SHALL include the refresh key hint. Select Model SHALL instead use a mode-aware filter.
