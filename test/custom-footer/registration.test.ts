@@ -170,7 +170,7 @@ describe('custom footer registration', () => {
 
       roll = 0.99;
       startSession(app);
-      expect(mounted.animatedIconState.getIcon()).toBe('coin');
+      expect(mounted.animatedIconState.getIcon()).toBe('dehumidifier');
       mounted.component.dispose();
     } finally {
       random.mockRestore();

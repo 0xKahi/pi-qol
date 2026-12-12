@@ -79,7 +79,14 @@ describe('custom-footer config schema', () => {
     expect(PartialConfigSchema.parse({ custom_footer: { display: {} } }).custom_footer?.display).toEqual({});
   });
 
-  test.each(['ruby', 'emerald', 'diamond', 'coin', 'random'] as const)('accepts animatedIcon %s in full and partial configs', icon => {
+  test.each([
+    'ruby',
+    'emerald',
+    'diamond',
+    'coin',
+    'dehumidifier',
+    'random',
+  ] as const)('accepts animatedIcon %s in full and partial configs', icon => {
     expect(ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer.display.animatedIcon).toBe(icon);
     expect(PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer?.display?.animatedIcon).toBe(icon);
   });

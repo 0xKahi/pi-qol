@@ -7,7 +7,7 @@ Define the optional built-in animated icon shown at the start of the custom foot
 ## Requirements
 
 ### Requirement: Animated-icon configuration
-The custom footer SHALL support an optional `display.animatedIcon` setting that accepts exactly `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, or `"random"`. The setting SHALL have no default value. Any other value SHALL fail configuration validation.
+The custom footer SHALL support an optional `display.animatedIcon` setting that accepts exactly `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, `"dehumidifier"`, or `"random"`. The setting SHALL have no default value. Any other value SHALL fail configuration validation.
 
 #### Scenario: Animated icon is not configured
 - **WHEN** custom-footer configuration omits `display.animatedIcon`
@@ -15,7 +15,7 @@ The custom footer SHALL support an optional `display.animatedIcon` setting that 
 - **AND** the first footer line is identical to the output without this feature
 
 #### Scenario: Animated icon is configured with a supported value
-- **WHEN** `display.animatedIcon` is `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, or `"random"`
+- **WHEN** `display.animatedIcon` is `"ruby"`, `"emerald"`, `"diamond"`, `"coin"`, `"dehumidifier"`, or `"random"`
 - **THEN** configuration validation succeeds
 
 #### Scenario: Animated icon is configured with an unsupported value
@@ -23,7 +23,7 @@ The custom footer SHALL support an optional `display.animatedIcon` setting that 
 - **THEN** configuration validation fails
 
 ### Requirement: Built-in icon assets
-The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, `diamond`, and `coin` with the package. Rendering an icon SHALL NOT require reading image files from disk, network access, or runtime image-decoding dependencies.
+The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, `diamond`, `coin`, and `dehumidifier` with the package. Rendering an icon SHALL NOT require reading image files from disk, network access, or runtime image-decoding dependencies.
 
 #### Scenario: Icon renders from packaged data
 - **WHEN** an animated icon is configured and the extension is installed from its published payload
@@ -35,7 +35,7 @@ The extension SHALL ship built-in animated frame sets for `ruby`, `emerald`, `di
 - **AND** the coin renders with the same placement, size, animation, and fallback behaviour as the other built-in icons
 
 ### Requirement: Icon selection
-A configured `ruby`, `emerald`, `diamond`, or `coin` value SHALL select that icon. A configured `random` value SHALL select one of the four built-in icons on each session start and keep that selection for the rest of the session.
+A configured `ruby`, `emerald`, `diamond`, `coin`, or `dehumidifier` value SHALL select that icon. A configured `random` value SHALL select one of the built-in icons on each session start and keep that selection for the rest of the session.
 
 #### Scenario: Specific icon is configured
 - **WHEN** `display.animatedIcon` is `"emerald"`
@@ -51,7 +51,7 @@ A configured `ruby`, `emerald`, `diamond`, or `coin` value SHALL select that ico
 
 #### Scenario: Random icon on a new session
 - **WHEN** `display.animatedIcon` is `"random"` and a new session starts
-- **THEN** a new icon is selected from ruby, emerald, diamond, and coin
+- **THEN** a new icon is selected from ruby, emerald, diamond, coin, and dehumidifier
 
 ### Requirement: Icon placement and size
 When an icon is shown, the custom footer SHALL render it as an inline image occupying exactly two terminal columns and one row at the start of the first footer line, followed by one unstyled space and then the remaining first-line content. The icon SHALL render whether or not `display.agentName` is enabled and SHALL NOT add footer rows.

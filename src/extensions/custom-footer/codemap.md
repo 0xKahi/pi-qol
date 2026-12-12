@@ -4,7 +4,7 @@
 
 Renders a custom TUI footer that replaces the default agent footer. It displays:
 
-- An optional animated icon — ruby, emerald, or diamond gem, or a coin (Kitty graphics only) — and an optional agent name badge.
+- An optional animated icon — ruby, emerald, or diamond gem, a coin, or a dehumidifier (Kitty graphics only) — and an optional agent name badge.
 - The current working directory (with an optional custom color), git branch, and session name.
 - Token usage totals (input/output) for assistant messages in the current session.
 - Cache read/write totals and the latest cache hit rate.
