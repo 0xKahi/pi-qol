@@ -30,7 +30,7 @@ const CustomFooterIconsSchema = z.object({
   cacheWrite: z.string().optional().default(' '),
 });
 
-const AnimatedIconSchema = z.enum(['ruby', 'emerald', 'diamond', 'coin', 'random']);
+const AnimatedIconSchema = z.enum(['ruby', 'emerald', 'diamond', 'coin', 'dehumidifier', 'random']);
 
 const SubscriptionProviderIconSchema = z.enum(['auto', 'none']).describe('Show a subscription provider icon on Kitty terminals, or always use text.');
 const LegacyUsageBarSchema = z.boolean().describe('Use the legacy provider-colored subscription usage bar in the footer and model selector.');

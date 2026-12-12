@@ -166,6 +166,7 @@ test('an iconless renderer never schedules a timer', () => {
 test.each([
   ['diamond', 150],
   ['ruby', 100],
+  ['dehumidifier', 130],
 ] as const)('%s cycles on source delays and returns to frame zero on settle', (icon, delayMs) => {
   const { activity, scheduler, renderer, requestRender } = createRenderer(icon);
   const first = renderer.prefix();

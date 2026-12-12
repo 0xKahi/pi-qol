@@ -1,4 +1,5 @@
 import { COIN_FRAMES } from './frames/coin';
+import { DEHUMIDIFIER_FRAMES } from './frames/dehumidifier';
 import { DIAMOND_FRAMES } from './frames/diamond';
 import { EMERALD_FRAMES } from './frames/emerald';
 import { RUBY_FRAMES } from './frames/ruby';
@@ -9,4 +10,5 @@ export const ANIMATED_ICONS: Readonly<Record<AnimatedIconName, AnimatedIconFrame
   emerald: EMERALD_FRAMES,
   diamond: DIAMOND_FRAMES,
   coin: COIN_FRAMES,
+  dehumidifier: DEHUMIDIFIER_FRAMES,
 };
