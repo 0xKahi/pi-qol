@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.5
+
+### Patch Changes
+
+- 58a4b6c: Add `dehumidifier` as an animated custom footer icon and include it in `random` selection.
+
 ## 1.7.4
 
 ### Patch Changes
