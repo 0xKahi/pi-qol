@@ -5,6 +5,8 @@
  *
  * Pipeline per GIF: coalesce → optional background colour-key → crop all frames to the union of
  * their opaque bounds → pad to a centred square → resize to ICON_SIZE → strip metadata → base64.
+ * A source may set `maxFrames` to keep only its first N frames (and delays); coalescing runs on the
+ * full GIF first, and bounds are computed from the kept frames only.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,8 +19,10 @@ const DEFAULT_DELAY_MS = 100;
 const MAGICK = process.env.MAGICK ?? 'magick';
 
 type IconSource = {
-  name: 'ruby' | 'emerald' | 'diamond' | 'coin' | 'dehumidifier';
+  name: 'ruby' | 'emerald' | 'diamond' | 'coin' | 'dehumidifier' | 'megamind';
   file: string;
+  /** Keep only the first N frames (and their delays); the rest are dropped. */
+  maxFrames?: number;
   /** Opaque background colour to make transparent (flood-filled from the frame borders). */
   background?: { color: string; fuzz: string };
 };
@@ -27,12 +31,15 @@ type IconSource = {
 // the gem's own tip facet and edge highlight, and every frame's backdrop is already transparent.
 // coin.gif likewise already has a transparent backdrop, so it needs no colour-key either.
 // dehumidifier.gif is transparent-backed as well.
+// megamind-grid.gif has 16 frames; the last nearly repeats the first, so only frames 0-14 are kept
+// to loop without an extra hold.
 const ICONS: IconSource[] = [
   { name: 'ruby', file: 'ruby.gif' },
   { name: 'emerald', file: 'emerald.gif' },
   { name: 'diamond', file: 'diamond.gif' },
   { name: 'coin', file: 'coin.gif' },
   { name: 'dehumidifier', file: 'dehumidifier.gif' },
+  { name: 'megamind', file: 'megamind-grid.gif', maxFrames: 15 },
 ];
 
 function magick(args: string[]): string {
@@ -52,11 +59,14 @@ function backgroundArgs(source: IconSource): string[] {
 
 function convertIcon(source: IconSource, workDir: string): { frames: string[]; delaysMs: number[] } {
   const input = join(SOURCE_DIR, source.file);
-  const base = [input, '-coalesce', ...backgroundArgs(source)];
+  // Coalesce the full GIF first so disposal is resolved, then drop frames beyond the limit.
+  const limitArgs = source.maxFrames === undefined ? [] : ['-delete', `${source.maxFrames}--1`];
+  const base = [input, '-coalesce', ...limitArgs, ...backgroundArgs(source)];
 
   const delaysMs = magick([input, '-format', '%T\n', 'info:'])
     .trim()
     .split('\n')
+    .slice(0, source.maxFrames)
     .map(value => {
       const centiseconds = Number.parseInt(value, 10);
       return Number.isFinite(centiseconds) && centiseconds > 1 ? centiseconds * 10 : DEFAULT_DELAY_MS;

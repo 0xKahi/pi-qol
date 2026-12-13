@@ -85,6 +85,7 @@ describe('custom-footer config schema', () => {
     'diamond',
     'coin',
     'dehumidifier',
+    'megamind',
     'random',
   ] as const)('accepts animatedIcon %s in full and partial configs', icon => {
     expect(ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer.display.animatedIcon).toBe(icon);
