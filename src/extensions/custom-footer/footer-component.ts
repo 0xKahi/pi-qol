@@ -3,12 +3,14 @@ import { dye } from '@0xkahi/cli-dye';
 import type { Component } from '@earendil-works/pi-tui';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 import { PROVIDER_ICONS, pickSubscriptionUsageWindow, resolveSupportedProvider } from '../../libs/subscription-usage';
-import { KittyImageSlot } from '../../libs/terminal-image';
+import { ICON_COLUMNS, KittyImageSlot } from '../../libs/terminal-image';
 import { AnimatedIconRenderer } from './animated-icon/renderer';
 import { buildStatsLeft, buildSubscriptionUsageSegment, calculateUsageTotals, type SubscriptionUsageSegmentInput } from './token-stats';
 import type { CustomFooterComponentDeps, CustomFooterConfig } from './types';
 
 const MIN_STATS_MODEL_PADDING = 2;
+// Non-empty (so the segment keeps its separator) but zero-width, standing in for the real placement while measuring.
+const ZERO_WIDTH_PLACEHOLDER = '\x1b_G\x1b\\';
 const BRANCH_PILL_LEFT = '\uE0B6';
 const BRANCH_ICON = '\uF418';
 const BRANCH_PILL_RIGHT = '\uE0B4';
@@ -27,6 +29,7 @@ export class CustomFooterComponent implements Component {
   private readonly animatedIcon: AnimatedIconRenderer;
   private readonly providerIcon = new KittyImageSlot();
   private restoredDefaultFooter = false;
+  private disableGeneration = 0;
   private disposed = false;
 
   constructor(private readonly deps: CustomFooterComponentDeps) {
@@ -44,23 +47,29 @@ export class CustomFooterComponent implements Component {
         if (!this.disposed) deps.tui.requestRender();
       },
       write: data => deps.tui.terminal.write(data),
+      fullscreen: () => deps.tui.mode === 'fullscreen',
+      rows: () => deps.tui.terminal.rows,
+      screenReset: () => 'getScreenLines' in deps.tui && typeof deps.tui.getScreenLines === 'function' && deps.tui.getScreenLines().length === 0,
     });
   }
 
   invalidate(): void {
-    // All footer data is read live on each render.
+    // Footer data is read live on each render; only native icon uploads may need resending.
+    this.animatedIcon.invalidate();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.clearImages();
     this.animatedIcon.dispose();
-    this.clearProviderIcon();
     this.unsubscribeUsage();
     this.unsubscribeBranch();
     this.unsubscribeAgentDisplay();
   }
 
-  clearProviderIcon(): void {
+  /** Out-of-band cleanup of every image this footer placed. Never call from render(). */
+  clearImages(): void {
+    this.animatedIcon.clear();
     this.providerIcon.dispose(data => this.deps.tui.terminal.write(data));
   }
 
@@ -70,18 +79,25 @@ export class CustomFooterComponent implements Component {
     if (!this.deps.config.isEnabled('custom_footer')) {
       if (!this.restoredDefaultFooter) {
         this.restoredDefaultFooter = true;
-        this.animatedIcon.dispose();
-        this.clearProviderIcon();
-        this.deps.ctx.ui.setFooter(undefined);
-        this.deps.tui.requestRender();
+        // Defer teardown so no terminal write happens inside the synchronous render frame.
+        const generation = ++this.disableGeneration;
+        queueMicrotask(() => {
+          // Skip if disposed or the footer was re-enabled before the microtask ran.
+          if (this.disposed || !this.restoredDefaultFooter || generation !== this.disableGeneration) return;
+          this.clearImages();
+          this.deps.onDisabled?.();
+          this.deps.ctx.ui.setFooter(undefined);
+          this.deps.tui.requestRender();
+        });
       }
       return [];
     }
 
     this.restoredDefaultFooter = false;
     if (width <= 0) {
-      this.clearProviderIcon();
-      return [];
+      // Hidden: emit inline deletions so they ride inside Pi's synchronized frame.
+      const cleanup = this.animatedIcon.prefix(0).escape + this.providerIcon.clearInline();
+      return cleanup ? [cleanup] : [];
     }
 
     const config = this.deps.config.getCustomFooter();
@@ -116,9 +132,9 @@ export class CustomFooterComponent implements Component {
     }
 
     const ellipsis = this.deps.theme.fg('dim', '...');
-    const prefix = width > 3 ? this.animatedIcon.prefix() : '';
-    if (prefix) return `${prefix}   ${truncateToWidth(line, width - 3, ellipsis)}`;
-    return truncateToWidth(line, width, ellipsis);
+    const { escape: iconEscape, columns } = this.animatedIcon.prefix(width);
+    if (columns > 0) return `${iconEscape} ${truncateToWidth(line, width - columns - 1, ellipsis)}`;
+    return `${iconEscape}${truncateToWidth(line, width, ellipsis)}`;
   }
 
   private renderBranchSegment(branch: string, config: CustomFooterConfig): string {
@@ -165,23 +181,23 @@ export class CustomFooterComponent implements Component {
         subscriptionUsageSegment: usage ? buildSubscriptionUsageSegment({ ...statsOptions, colors: config.colors, lead, usage }) : undefined,
       });
 
-    const iconFits =
-      usage &&
-      config.display.subscriptionProviderIcon === 'auto' &&
-      this.providerIcon.supported() &&
-      visibleWidth(buildLeft({ kind: 'icon', escape: '' })) <= width;
+    // visibleWidth() does not understand CSI cursor-forward, so measure the text-only layout and add the image columns explicitly.
+    const iconTextWidth = usage ? visibleWidth(buildLeft({ kind: 'icon', escape: ZERO_WIDTH_PLACEHOLDER })) + ICON_COLUMNS : 0;
+    const iconFits = usage && config.display.subscriptionProviderIcon === 'auto' && this.providerIcon.supported() && iconTextWidth <= width;
     let statsLeft: string;
+    let statsLeftWidth: number;
     if (iconFits) {
-      const placement = this.providerIcon.place(PROVIDER_ICONS[usage.provider], { columns: 2, rows: 1 });
+      const placement = this.providerIcon.place(PROVIDER_ICONS[usage.provider], { columns: ICON_COLUMNS, rows: 1 });
       statsLeft = buildLeft({ kind: 'icon', escape: placement });
+      statsLeftWidth = iconTextWidth;
     } else {
-      this.clearProviderIcon();
       statsLeft = buildLeft({ kind: 'text' });
       if (visibleWidth(statsLeft) > width) {
         statsLeft = truncateToWidth(statsLeft, width, this.deps.theme.fg('dim', '...'));
       }
+      statsLeftWidth = visibleWidth(statsLeft);
+      statsLeft = `${this.providerIcon.clearInline()}${statsLeft}`;
     }
-    const statsLeftWidth = visibleWidth(statsLeft);
 
     const rightWithoutProvider = this.buildModelNameSegment(config);
     let rightSide = rightWithoutProvider;

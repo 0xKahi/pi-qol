@@ -36,6 +36,8 @@ export type CustomFooterComponentDeps = {
   animatedIconState: AnimatedIconState;
   usageCache: SubscriptionUsageCache;
   getThinkingLevel: () => string;
+  /** Called once when the footer disables itself at runtime and restores the default footer. */
+  onDisabled?: () => void;
 };
 
 export type UsageTotals = {

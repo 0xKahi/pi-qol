@@ -26,8 +26,8 @@ export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoa
     agentActivityState.setWorking(false);
   });
   pi.on('session_shutdown', () => {
+    footer?.clearImages();
     agentActivityState.setWorking(false);
-    footer?.clearProviderIcon();
   });
 
   pi.on('session_start', (_event, ctx) => {
@@ -50,6 +50,9 @@ export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoa
         agentActivityState,
         animatedIconState,
         getThinkingLevel: () => pi.getThinkingLevel(),
+        onDisabled: () => {
+          installed = false;
+        },
       });
       return footer;
     });

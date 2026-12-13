@@ -314,14 +314,14 @@ describe('custom-footer token stats', () => {
     ).toBe(expected);
   });
 
-  test('icon lead replaces only the label, with two columns plus the separator', () => {
+  test('icon lead replaces only the label, with the join separator after the placement', () => {
     dye.setEnabled(true);
     const placement = '\x1b_Ga=T,f=100,c=2,r=1;data\x1b\\';
     const options = { ...segmentOptions, icons, theme: taggedTheme, usage };
     const text = buildSubscriptionUsageSegment(options);
     const providerLabel = dye.colorize('Claude', { fg: dye.hex('#D97706') });
     const icon = buildSubscriptionUsageSegment({ ...options, lead: { kind: 'icon', escape: placement } });
-    expect(icon).toBe(`${placement}  ${text.slice(providerLabel.length)}`);
-    expect(dye.strip(icon)).toContain(`${placement}   5h <success>▰▰▰▰</success><dim>▱▱▱▱</dim> 50%`);
+    expect(icon).toBe(`${placement}${text.slice(providerLabel.length)}`);
+    expect(dye.strip(icon)).toContain(`${placement} 5h <success>▰▰▰▰</success><dim>▱▱▱▱</dim> 50%`);
   });
 });
