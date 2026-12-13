@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.7
+
+### Patch Changes
+
+- acfdbcb: Add `megamind` to the custom footer’s `display.animatedIcon` options and random selection. It smiles while idle and rotates every 1.5 seconds while Pi is working.
+
 ## 1.7.6
 
 ### Patch Changes
