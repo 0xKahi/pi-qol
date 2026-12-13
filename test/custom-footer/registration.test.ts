@@ -161,6 +161,14 @@ describe('custom footer registration', () => {
     }
   });
 
+  test('selects megamind directly when configured', () => {
+    const app = harness();
+    app.setAnimatedIcon('megamind');
+    const mounted = createComponent(startSession(app).getFactory()!);
+    expect(mounted.animatedIconState.getIcon()).toBe('megamind');
+    mounted.component.dispose();
+  });
+
   test('starts idle with the configured icon even if the footer is already installed or disabled', () => {
     const app = harness();
     app.setAnimatedIcon('ruby');
@@ -206,9 +214,22 @@ describe('custom footer registration', () => {
       const mounted = createComponent(startSession(app).getFactory()!);
       expect(mounted.animatedIconState.getIcon()).toBe('ruby');
 
-      roll = 0.99;
-      startSession(app);
-      expect(mounted.animatedIconState.getIcon()).toBe('dehumidifier');
+      // Every one of the six buckets, with the selection staying stable until the next session start.
+      const buckets = [
+        [0, 'ruby'],
+        [0.17, 'emerald'],
+        [0.34, 'diamond'],
+        [0.5, 'coin'],
+        [0.67, 'dehumidifier'],
+        [0.99, 'megamind'],
+      ] as const;
+      for (const [value, icon] of buckets) {
+        roll = value;
+        startSession(app);
+        expect(mounted.animatedIconState.getIcon()).toBe(icon);
+        roll = (value + 0.5) % 1;
+        expect(mounted.animatedIconState.getIcon()).toBe(icon);
+      }
       mounted.component.dispose();
     } finally {
       random.mockRestore();

@@ -245,6 +245,7 @@ test.each([
   ['diamond', 150],
   ['ruby', 100],
   ['dehumidifier', 130],
+  ['megamind', 100],
 ] as const)('%s cycles on source delays and returns to frame zero on settle', (icon, delayMs) => {
   const { activity, scheduler, renderer, requestRender } = createRenderer(icon);
   const first = renderer.prefix(WIDE).escape;
@@ -341,6 +342,26 @@ test('native regular screen replays the complete upload with playback toggles an
 
   activity.setWorking(false);
   expect(renderer.prefix(WIDE).escape).toBe(idle.escape);
+  expect(scheduler.pending.size).toBe(0);
+});
+
+test('native megamind uploads 15 frames at 100 ms, loops while working and stops on the first frame when idle', () => {
+  useNativeTerminal();
+  const { activity, scheduler, renderer } = createRenderer('megamind');
+  const idle = renderer.prefix(WIDE).escape;
+  expect(ANIMATED_ICONS.megamind.frames).toHaveLength(15);
+  expect(idle.match(/a=f,/g)).toHaveLength(14);
+  expect(idle.match(/z=100[,;]/g)).toHaveLength(15);
+  expect(idle).toContain('a=a,s=1,c=1');
+  expect(idle).not.toContain('s=3');
+
+  activity.setWorking(true);
+  const working = renderer.prefix(WIDE).escape;
+  expect(working).toContain('a=a,s=3,v=1');
+  expect(working).not.toContain('s=1,c=1');
+
+  activity.setWorking(false);
+  expect(renderer.prefix(WIDE).escape).toBe(idle);
   expect(scheduler.pending.size).toBe(0);
 });
 
