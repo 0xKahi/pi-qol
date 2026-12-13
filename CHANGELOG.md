@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.6
+
+### Patch Changes
+
+- 0b64a85: Fix footer icons disappearing on Kitty-compatible terminals and lingering after the footer is hidden. Use native animation where supported to reduce flicker, and stop animation timers when icons cannot be displayed.
+
 ## 1.7.5
 
 ### Patch Changes
