@@ -96,7 +96,7 @@ export function buildSubscriptionUsageSegment({
   const resetParts = usage.resetDescription ? [icons.refresh, usage.resetDescription].filter(Boolean).join(' ') : '';
 
   return [
-    lead.kind === 'icon' ? `${lead.escape}  ` : dye.colorize(usage.responseLabel, { fg: foreground }),
+    lead.kind === 'icon' ? lead.escape : dye.colorize(usage.responseLabel, { fg: foreground }),
     dye.colorize(usage.windowLabel, { fg: foreground }),
     bar,
     dye.colorize(`${roundedPercent}%`, { fg: foreground }),

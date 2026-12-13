@@ -137,6 +137,30 @@ describe('custom footer registration', () => {
     }
   });
 
+  test('session_shutdown clears images before marking idle so no render is requested while working', () => {
+    const app = harness();
+    app.setAnimatedIcon('ruby');
+    const factory = startSession(app).getFactory();
+    if (!factory) throw new Error('Expected the custom footer factory');
+
+    const { component, write, renders } = createComponent(factory);
+    const capabilities = getCapabilities();
+    setCapabilities({ ...capabilities, images: 'kitty' });
+    try {
+      const pathLine = component.render(80)[0];
+      const id = pathLine?.match(/,i=(\d+)[,;]/)?.[1];
+      if (!id) throw new Error('Expected an animated icon placement');
+      app.emit('agent_start');
+      const rendersBeforeShutdown = renders();
+      app.emit('session_shutdown');
+      expect(write.mock.calls).toEqual([[deleteKittyImage(Number(id))]]);
+      expect(renders()).toBe(rendersBeforeShutdown);
+    } finally {
+      component.dispose();
+      setCapabilities(capabilities);
+    }
+  });
+
   test('starts idle with the configured icon even if the footer is already installed or disabled', () => {
     const app = harness();
     app.setAnimatedIcon('ruby');
@@ -156,6 +180,20 @@ describe('custom footer registration', () => {
     expect(startSession(app).getFactory()).toBeUndefined();
     expect(agentActivityState.isWorking()).toBe(false);
     expect(animatedIconState.getIcon()).toBeUndefined();
+    mounted.component.dispose();
+  });
+
+  test('allows re-installation after the footer disables itself at runtime', async () => {
+    const app = harness();
+    const session = startSession(app);
+    const mounted = createComponent(session.getFactory()!);
+    app.setEnabled(false);
+    expect(mounted.component.render(80)).toEqual([]);
+    await Promise.resolve();
+    expect(session.getFactory()).toBeUndefined();
+
+    app.setEnabled(true);
+    expect(startSession(app).getFactory()).toBeDefined();
     mounted.component.dispose();
   });
 

@@ -10,6 +10,13 @@ import { PROVIDER_ICONS, SubscriptionUsageCache, type UsageResult } from '../../
 import { KittyImageSlot } from '../../src/libs/terminal-image';
 import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
 
+/** Strips Kitty APC sequences and turns the CSI cursor advance into the two real columns it occupies. */
+function withoutImagesAdvanceAsSpaces(line: string): string {
+  const esc = String.fromCharCode(27);
+  const apc = new RegExp(`${esc}_G[^${esc}]*${esc}\\\\`, 'g');
+  return line.replace(apc, '').replace(`${esc}[2C`, '  ');
+}
+
 const colors: CustomFooterColors = {
   ...DEFAULT_CUSTOM_FOOTER_CONFIG.colors,
   directory: '#112233',
@@ -64,7 +71,7 @@ function createComponent(options: ComponentOptions = {}): CustomFooterComponent 
   };
 
   return new CustomFooterComponent({
-    tui: { requestRender: () => {}, terminal: { write: options.write ?? (() => {}) } },
+    tui: { requestRender: () => {}, mode: 'regular', terminal: { rows: 24, write: options.write ?? (() => {}) } },
     theme: {
       fg: (color: string, text: string) => {
         if (color === 'accent') return `\x1b[36m${text}\x1b[39m`;
@@ -329,14 +336,50 @@ describe('CustomFooterComponent provider icons', () => {
   test('replaces the label with the two-column Kitty logo without adding a row', () => {
     const lines = subscriptionComponent().render(80);
     const statsLine = requireStatsLine(lines);
-    const placement = encodeKitty(PROVIDER_ICONS.anthropic, { columns: 2, rows: 1, imageId: imageId(statsLine), moveCursor: false });
+    const placement = `${encodeKitty(PROVIDER_ICONS.anthropic, { columns: 2, rows: 1, imageId: imageId(statsLine), moveCursor: false })}\x1b[2C`;
     const baseline = subscriptionComponent({ subscriptionProviderIcon: 'none' }).render(80);
     expect(lines).toHaveLength(baseline.length);
     expect(lines[0]).toBe(baseline[0]);
-    expect(dye.strip(statsLine.replace(placement, ''))).toContain('•    5h ▰▰▱▱▱▱▱▱ 25%');
-    expect(statsLine).toContain(`${placement}   `);
+    expect(dye.strip(statsLine.replace(placement, ''))).toContain('•  5h ▰▰▱▱▱▱▱▱ 25%');
+    expect(statsLine).toContain(`${placement} `);
+    expect(statsLine).not.toContain(`${placement}  `);
     expect(statsLine).not.toContain('Claude');
-    expect(visibleWidth(statsLine)).toBe(80);
+  });
+
+  test('stats line width is exact when the cursor advance is replaced by two spaces (themed and plain)', () => {
+    for (const styled of [true, false]) {
+      const line = requireStatsLine(subscriptionComponent({ styledStats: styled }).render(80));
+      const measured = withoutImagesAdvanceAsSpaces(line);
+      expect(line).toContain('\x1b[2C');
+      expect(visibleWidth(measured)).toBe(80);
+    }
+  });
+
+  test('path line keeps the icon separator outside truncation, even at width 4', () => {
+    for (const width of [4, 5, 12, 40]) {
+      const component = subscriptionComponent();
+      (component as unknown as { deps: { animatedIconState: AnimatedIconState } }).deps.animatedIconState.resetSession('ruby');
+      const pathLine = component.render(width)[0] as string;
+      expect(pathLine).toContain('\x1b[2C ');
+      const measured = withoutImagesAdvanceAsSpaces(pathLine);
+      expect(visibleWidth(measured)).toBeLessThanOrEqual(width);
+      if (width === 4) expect(visibleWidth(measured)).toBe(4);
+    }
+  });
+
+  test('re-enabling before the deferred teardown runs cancels it', async () => {
+    const write = mock((_data: string) => {});
+    const setFooter = mock((_footer: undefined) => {});
+    const options = { enabled: true, write, setFooter };
+    const component = subscriptionComponent(options);
+    component.render(80);
+    options.enabled = false;
+    component.render(80);
+    options.enabled = true;
+    component.render(80);
+    await Promise.resolve();
+    expect(setFooter).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
   });
 
   test('none retains the text label on Kitty', () => {
@@ -363,6 +406,7 @@ describe('CustomFooterComponent provider icons', () => {
       expect(dye.strip(narrowLine)).toEndWith('...');
       expect(visibleWidth(narrowLine)).toBeLessThanOrEqual(width);
       expect(place).not.toHaveBeenCalled();
+      expect(narrowLine).not.toContain('\x1b_Ga=d');
       expect(write).not.toHaveBeenCalled();
     } finally {
       place.mockRestore();
@@ -375,8 +419,8 @@ describe('CustomFooterComponent provider icons', () => {
     const width = 35;
     const id = imageId(requireStatsLine(component.render(80)));
     const narrowLine = requireStatsLine(component.render(width));
-    expect(narrowLine).not.toContain('\x1b_G');
-    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+    expect(narrowLine).toStartWith(deleteKittyImage(id));
+    expect(write).not.toHaveBeenCalled();
   });
 
   test('switching to a model without usage deletes the old image once', () => {
@@ -385,9 +429,9 @@ describe('CustomFooterComponent provider icons', () => {
     const component = subscriptionComponent(options);
     const id = imageId(requireStatsLine(component.render(80)));
     options.provider = 'test';
-    expect(component.render(80)[1]).not.toContain('\x1b_G');
-    expect(component.render(80)[1]).not.toContain('\x1b_G');
-    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+    expect(component.render(80)[1]).toStartWith(deleteKittyImage(id));
+    expect(component.render(80)[1]).not.toContain(deleteKittyImage(id));
+    expect(write).not.toHaveBeenCalled();
   });
 
   test('switching providers replaces the logo under the same image ID without a delete', async () => {
@@ -399,6 +443,7 @@ describe('CustomFooterComponent provider icons', () => {
     const initial = requireStatsLine(component.render(80));
     const id = imageId(initial);
     expect(initial).toContain(encodeKitty(PROVIDER_ICONS.anthropic, { columns: 2, rows: 1, imageId: id, moveCursor: false }));
+    expect(initial).toContain('\x1b[2C');
 
     options.provider = 'openai-codex';
     const switched = requireStatsLine(component.render(80));
@@ -416,19 +461,20 @@ describe('CustomFooterComponent provider icons', () => {
     options.subscriptionProviderIcon = 'none';
     const statsLine = requireStatsLine(component.render(80));
     expect(dye.strip(statsLine)).toContain('• Claude 5h');
-    expect(statsLine).not.toContain('\x1b_G');
-    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+    expect(statsLine).toStartWith(deleteKittyImage(id));
+    expect(write).not.toHaveBeenCalled();
   });
 
   test('rendering at zero width deletes the shown image', () => {
     const write = mock((_data: string) => {});
     const component = subscriptionComponent({ write });
     const id = imageId(requireStatsLine(component.render(80)));
+    expect(component.render(0)).toEqual([deleteKittyImage(id)]);
     expect(component.render(0)).toEqual([]);
-    expect(write.mock.calls).toEqual([[deleteKittyImage(id)]]);
+    expect(write).not.toHaveBeenCalled();
   });
 
-  test('disabling the footer deletes the image before restoring the default footer', () => {
+  test('disabling the footer defers image deletion out of render, then restores the default footer', async () => {
     const write = mock((_data: string) => {});
     const setFooter = mock((_footer: undefined) => {});
     const options = { enabled: true, write, setFooter };
@@ -440,8 +486,11 @@ describe('CustomFooterComponent provider icons', () => {
 
     options.enabled = false;
     expect(component.render(80)).toEqual([]);
-    component.dispose();
+    expect(write).not.toHaveBeenCalled();
+    expect(setFooter).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(setFooter.mock.calls).toEqual([[undefined]]);
+    component.dispose();
     expect(write).toHaveBeenCalledTimes(1);
   });
 
