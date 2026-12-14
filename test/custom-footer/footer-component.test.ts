@@ -4,6 +4,7 @@ import { deleteKittyImage, encodeKitty, getCapabilities, setCapabilities, visibl
 import { AgentActivityState } from '../../src/extensions/custom-footer/agent-activity-state';
 import { AgentDisplayState } from '../../src/extensions/custom-footer/agent-display-state';
 import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-icon/animated-icon-state';
+import { animatedIcons } from '../../src/extensions/custom-footer/animated-icon/icons';
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import type { CustomFooterColors, CustomFooterDisplay } from '../../src/extensions/custom-footer/types';
 import { PROVIDER_ICONS, SubscriptionUsageCache, type UsageResult } from '../../src/libs/subscription-usage';
@@ -355,7 +356,8 @@ describe('CustomFooterComponent provider icons', () => {
     }
   });
 
-  test('path line keeps the icon separator outside truncation, even at width 4', () => {
+  test('path line keeps the icon separator outside truncation, even at width 4', async () => {
+    await animatedIcons.load('ruby');
     for (const width of [4, 5, 12, 40]) {
       const component = subscriptionComponent();
       (component as unknown as { deps: { animatedIconState: AnimatedIconState } }).deps.animatedIconState.resetSession('ruby');

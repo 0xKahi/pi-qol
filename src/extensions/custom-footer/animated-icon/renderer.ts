@@ -1,8 +1,8 @@
 import { ICON_COLUMNS, KittyImageSlot } from '../../../libs/terminal-image';
 import type { AgentActivityState } from '../agent-activity-state';
 import type { AnimatedIconState } from './animated-icon-state';
-import { ANIMATED_ICONS } from './icons';
-import type { AnimatedIconName } from './types';
+import { type AnimatedIconRegistry, animatedIcons } from './icons';
+import type { AnimatedIconFrames, AnimatedIconName } from './types';
 
 type Timer = ReturnType<typeof setTimeout>;
 type Scheduler = {
@@ -24,14 +24,22 @@ type RendererOptions = {
   rows?: () => number;
   screenReset?: () => boolean;
   scheduler?: Scheduler;
+  icons?: AnimatedIconRegistry;
 };
+
+type LoadState = 'unrequested' | 'pending' | 'ready' | 'failed';
 
 export class AnimatedIconRenderer {
   private readonly slot = new KittyImageSlot();
   private readonly unsubscribeActivity: () => void;
   private readonly unsubscribeIcon: () => void;
   private readonly scheduler: Scheduler;
+  private readonly registry: AnimatedIconRegistry;
   private icon: AnimatedIconName | undefined;
+  private frames: AnimatedIconFrames | undefined;
+  private loadState: LoadState = 'unrequested';
+  /** Identity of the current selection; bumped on every reset, clear and dispose so late loads are ignored. */
+  private requestId = 0;
   private frame = 0;
   private timer: Timer | undefined;
   private visible = false;
@@ -42,7 +50,8 @@ export class AnimatedIconRenderer {
 
   constructor(private readonly options: RendererOptions) {
     this.scheduler = options.scheduler ?? defaultScheduler;
-    this.icon = options.iconState.getIcon();
+    this.registry = options.icons ?? animatedIcons;
+    this.select(options.iconState.getIcon());
     this.unsubscribeActivity = options.activity.onChange(() => {
       if (this.native()) {
         if (this.icon && this.visible) options.requestRender();
@@ -57,11 +66,12 @@ export class AnimatedIconRenderer {
     });
     this.unsubscribeIcon = options.iconState.onChange(() => {
       const previousIcon = this.icon;
-      this.icon = options.iconState.getIcon();
+      const mayBeVisible = this.mayBeVisible();
+      this.select(options.iconState.getIcon());
       this.resetFrame();
-      this.uploaded = false;
-      if ((this.icon || previousIcon) && this.slot.supported() && this.mayBeVisible()) options.requestRender();
-      this.scheduleNextFrame();
+      this.invalidate();
+      this.visible = false;
+      if ((this.icon || previousIcon) && this.slot.supported() && mayBeVisible) options.requestRender();
     });
   }
 
@@ -70,8 +80,12 @@ export class AnimatedIconRenderer {
     this.lastWidth = width;
     if (this.disposed || !icon || !this.slot.supported() || width <= 3) return this.hide();
 
+    // Frames not ready: use the inline cleanup path without a placeholder, reserved columns or timer.
+    const loaded = this.ensureFrames(icon);
+    if (!loaded) return this.hide();
+
     this.visible = true;
-    const { frames, delaysMs } = ANIMATED_ICONS[icon];
+    const { frames, delaysMs } = loaded;
     if (this.native()) {
       const working = this.options.activity.isWorking();
       const fullscreen = this.options.fullscreen?.() ?? false;
@@ -98,8 +112,15 @@ export class AnimatedIconRenderer {
     this.uploadedLayout = undefined;
   }
 
+  /** Drop any pending load so its completion is ignored; a later eligible prefix may start a fresh request. */
+  cancelPending(): void {
+    this.requestId++;
+    if (this.loadState === 'pending') this.loadState = 'unrequested';
+  }
+
   /** Stop timers and delete the placed image; the renderer stays usable. */
   clear(): void {
+    this.cancelPending();
     this.clearTimer();
     this.visible = false;
     this.uploaded = false;
@@ -113,6 +134,40 @@ export class AnimatedIconRenderer {
     this.disposed = true;
     this.unsubscribeActivity();
     this.unsubscribeIcon();
+  }
+
+  private select(icon: AnimatedIconName | undefined): void {
+    this.requestId++;
+    this.icon = icon;
+    this.frames = icon ? this.registry.get(icon) : undefined;
+    this.loadState = this.frames ? 'ready' : 'unrequested';
+  }
+
+  /** Returns ready frames, starting at most one request for the current selection. */
+  private ensureFrames(icon: AnimatedIconName): AnimatedIconFrames | undefined {
+    if (this.frames) return this.frames;
+    if (this.loadState !== 'unrequested') return undefined;
+
+    this.loadState = 'pending';
+    const requestId = this.requestId;
+    this.registry.load(icon).then(
+      frames => this.onLoaded(requestId, frames),
+      () => this.onFailed(requestId),
+    );
+    return undefined;
+  }
+
+  private onLoaded(requestId: number, frames: AnimatedIconFrames): void {
+    if (this.disposed || requestId !== this.requestId) return;
+    this.frames = frames;
+    this.loadState = 'ready';
+    // Hidden placement is expected while pending, so only support and the last measured width gate the repaint.
+    if (this.slot.supported() && this.lastWidth !== undefined && this.lastWidth > 3) this.options.requestRender();
+  }
+
+  private onFailed(requestId: number): void {
+    if (this.disposed || requestId !== this.requestId) return;
+    this.loadState = 'failed';
   }
 
   private mayBeVisible(): boolean {
@@ -137,10 +192,10 @@ export class AnimatedIconRenderer {
 
   private scheduleNextFrame(): void {
     const { activity, requestRender } = this.options;
-    if (this.disposed || this.timer !== undefined || !activity.isWorking() || !this.icon) return;
+    if (this.disposed || this.timer !== undefined || !activity.isWorking() || !this.icon || !this.frames) return;
     if (!this.canRender() || this.native()) return;
 
-    const { frames, delaysMs } = ANIMATED_ICONS[this.icon];
+    const { frames, delaysMs } = this.frames;
     const delayMs = delaysMs[this.frame];
     if (delayMs === undefined) return;
 

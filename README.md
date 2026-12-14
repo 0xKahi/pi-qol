@@ -179,6 +179,9 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
   first frame when idle. It requires Kitty graphics support (e.g. Kitty, Ghostty,
   WezTerm, or Rex); otherwise, including inside tmux, no icon is shown and no space
   is reserved. `megamind` shows a front-facing smile while idle and loops a full 1.5-second rotation (15 frames at 100 ms) while Pi is working, returning to the smile when work settles. `random` picks one of the six icons (ruby, emerald, diamond, coin, dehumidifier, megamind) at each session start.
+  The footer loads only the selected icon, and only when it can display it.
+  While frames load or if loading fails, the footer leaves out the icon without
+  reserving space. A failed load can be retried in the next session.
 - **Stats line** — cumulative input/output tokens, cache read/write/hit cluster,
   session cost (or `(sub)` when on a subscription), context-window usage, and the
   right-aligned model name (with provider prefix when multiple providers are

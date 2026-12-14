@@ -43,8 +43,9 @@ export class CustomFooterComponent implements Component {
     this.animatedIcon = new AnimatedIconRenderer({
       activity: deps.agentActivityState,
       iconState: deps.animatedIconState,
+      icons: deps.animatedIcons,
       requestRender: () => {
-        if (!this.disposed) deps.tui.requestRender();
+        if (!this.disposed && !this.restoredDefaultFooter) deps.tui.requestRender();
       },
       write: data => deps.tui.terminal.write(data),
       fullscreen: () => deps.tui.mode === 'fullscreen',
@@ -79,6 +80,8 @@ export class CustomFooterComponent implements Component {
     if (!this.deps.config.isEnabled('custom_footer')) {
       if (!this.restoredDefaultFooter) {
         this.restoredDefaultFooter = true;
+        // Invalidate pending frame loads now so a completion queued before the deferred cleanup cannot repaint or place an icon.
+        this.animatedIcon.cancelPending();
         // Defer teardown so no terminal write happens inside the synchronous render frame.
         const generation = ++this.disableGeneration;
         queueMicrotask(() => {

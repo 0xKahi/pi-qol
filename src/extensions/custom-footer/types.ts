@@ -6,6 +6,7 @@ import type { Config } from '../../schemas/config.schema';
 import type { AgentActivityState } from './agent-activity-state';
 import type { AgentDisplayState } from './agent-display-state';
 import type { AnimatedIconState } from './animated-icon/animated-icon-state';
+import type { AnimatedIconRegistry } from './animated-icon/icons';
 
 export type SupportedProvider = SubscriptionProvider;
 
@@ -36,6 +37,8 @@ export type CustomFooterComponentDeps = {
   animatedIconState: AnimatedIconState;
   usageCache: SubscriptionUsageCache;
   getThinkingLevel: () => string;
+  /** Frame registry override for tests; defaults to the shared lazy registry. */
+  animatedIcons?: AnimatedIconRegistry;
   /** Called once when the footer disables itself at runtime and restores the default footer. */
   onDisabled?: () => void;
 };

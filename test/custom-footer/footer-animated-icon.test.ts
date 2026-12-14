@@ -1,14 +1,25 @@
-import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { dye } from '@0xkahi/cli-dye';
 import { deleteKittyImage, encodeKitty, getCapabilities, setCapabilities, visibleWidth } from '@earendil-works/pi-tui';
 import { AgentActivityState } from '../../src/extensions/custom-footer/agent-activity-state';
 import { AgentDisplayState } from '../../src/extensions/custom-footer/agent-display-state';
 import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-icon/animated-icon-state';
-import { ANIMATED_ICONS } from '../../src/extensions/custom-footer/animated-icon/icons';
+import { type AnimatedIconRegistry, animatedIcons } from '../../src/extensions/custom-footer/animated-icon/icons';
 import { AnimatedIconRenderer } from '../../src/extensions/custom-footer/animated-icon/renderer';
-import type { AnimatedIconName } from '../../src/extensions/custom-footer/animated-icon/types';
+import { ANIMATED_ICON_NAMES, type AnimatedIconFrames, type AnimatedIconName } from '../../src/extensions/custom-footer/animated-icon/types';
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
+
+function framesOf(icon: AnimatedIconName): AnimatedIconFrames {
+  const frames = animatedIcons.get(icon);
+  if (!frames) throw new Error(`Frames for ${icon} were not preloaded`);
+  return frames;
+}
+
+// Most tests exercise ready frames; pending/failed behavior uses controlled registries below.
+beforeAll(async () => {
+  await Promise.all(ANIMATED_ICON_NAMES.map(name => animatedIcons.load(name)));
+});
 
 let previousCapabilities: ReturnType<typeof getCapabilities>;
 const cleanups: Array<() => void> = [];
@@ -49,7 +60,7 @@ afterEach(() => {
   dye.setEnabled(undefined);
 });
 
-function createFooter(icon?: AnimatedIconName, agentName = false) {
+function createFooter(icon?: AnimatedIconName, agentName = false, icons?: AnimatedIconRegistry) {
   const activity = new AgentActivityState();
   const iconState = new AnimatedIconState();
   iconState.resetSession(icon);
@@ -90,6 +101,7 @@ function createFooter(icon?: AnimatedIconName, agentName = false) {
     agentDisplayState: new AgentDisplayState(config.defaultAgentName),
     usageCache: new SubscriptionUsageCache(),
     getThinkingLevel: () => 'off',
+    animatedIcons: icons,
   } as never);
   cleanups.push(() => footer.dispose());
   return { footer, config, activity, iconState, requestRender, write, setFooter };
@@ -123,7 +135,7 @@ function createScheduler() {
 function createRenderer(
   icon?: AnimatedIconName,
   working = false,
-  extra: { fullscreen?: () => boolean; rows?: () => number; screenReset?: () => boolean } = {},
+  extra: { fullscreen?: () => boolean; rows?: () => number; screenReset?: () => boolean; icons?: AnimatedIconRegistry } = {},
 ) {
   const activity = new AgentActivityState();
   const iconState = new AnimatedIconState();
@@ -144,7 +156,7 @@ function imageId(line: string): number {
 }
 
 function placement(icon: AnimatedIconName, frame: number, id: number): string {
-  return `${encodeKitty(ANIMATED_ICONS[icon].frames[frame]!, { columns: 2, rows: 1, imageId: id, moveCursor: false })}\x1b[2C`;
+  return `${encodeKitty(framesOf(icon).frames[frame]!, { columns: 2, rows: 1, imageId: id, moveCursor: false })}\x1b[2C`;
 }
 
 const WIDE = 80;
@@ -256,7 +268,7 @@ test.each([
 
   activity.setWorking(true);
   renderer.prefix(WIDE);
-  const count = ANIMATED_ICONS[icon].frames.length;
+  const count = framesOf(icon).frames.length;
   for (let tick = 1; tick <= count; tick++) {
     expect([...scheduler.pending.values()].map(timer => timer.delayMs)).toEqual([delayMs]);
     scheduler.tick();
@@ -349,7 +361,7 @@ test('native megamind uploads 15 frames at 100 ms, loops while working and stops
   useNativeTerminal();
   const { activity, scheduler, renderer } = createRenderer('megamind');
   const idle = renderer.prefix(WIDE).escape;
-  expect(ANIMATED_ICONS.megamind.frames).toHaveLength(15);
+  expect(framesOf('megamind').frames).toHaveLength(15);
   expect(idle.match(/a=f,/g)).toHaveLength(14);
   expect(idle.match(/z=100[,;]/g)).toHaveLength(15);
   expect(idle).toContain('a=a,s=1,c=1');
@@ -501,7 +513,333 @@ test('runtime disable clears animation and deletes the image before restoring th
   iconState.resetSession('diamond');
   activity.setWorking(true);
   expect(scheduler.pending.size).toBe(0);
-  expect(requestRender).toHaveBeenCalledTimes(2);
+  expect(requestRender).toHaveBeenCalledTimes(1);
   footer.dispose();
   expect(write).toHaveBeenCalledTimes(1);
+});
+
+type Deferred = { promise: Promise<AnimatedIconFrames>; resolve: () => void; reject: () => void };
+
+/** Registry whose loads stay pending until the test settles them; never shares state with the default registry. */
+function createControlledRegistry() {
+  const loaded = new Map<AnimatedIconName, AnimatedIconFrames>();
+  const requests: Array<{ name: AnimatedIconName } & Deferred> = [];
+  const icons: AnimatedIconRegistry = {
+    get: name => loaded.get(name),
+    load(name) {
+      let resolve = () => {};
+      let reject = () => {};
+      const promise = new Promise<AnimatedIconFrames>((res, rej) => {
+        resolve = () => {
+          loaded.set(name, framesOf(name));
+          res(framesOf(name));
+        };
+        reject = () => rej(new Error(`failed ${name}`));
+      });
+      requests.push({ name, promise, resolve, reject });
+      return promise;
+    },
+  };
+  return { icons, requests, loaded };
+}
+
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+test('ineligible states never start a load', () => {
+  const { icons, requests } = createControlledRegistry();
+  const { renderer } = createRenderer('ruby', false, { icons });
+  renderer.prefix(3);
+  renderer.prefix(0);
+  setCapabilities({ ...previousCapabilities, images: null });
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  const none = createRenderer(undefined, false, { icons });
+  expect(none.renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  expect(requests).toHaveLength(0);
+});
+
+test.each([
+  'fixed',
+  'random',
+] as const)('%s selection requests frames once across repaints with no placeholder or timer while pending', async kind => {
+  const { icons, requests } = createControlledRegistry();
+  const activity = new AgentActivityState();
+  const iconState = new AnimatedIconState(() => 0);
+  iconState.resetSession(kind === 'fixed' ? 'diamond' : 'random');
+  const expected = kind === 'fixed' ? 'diamond' : 'ruby';
+  activity.setWorking(true);
+  const scheduler = createScheduler();
+  const requestRender = mock(() => {});
+  const renderer = new AnimatedIconRenderer({ activity, iconState, requestRender, write: () => {}, scheduler, icons });
+  cleanups.push(() => renderer.dispose());
+
+  for (let i = 0; i < 3; i++) expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  expect(requests.map(r => r.name)).toEqual([expected]);
+  expect(scheduler.pending.size).toBe(0);
+  expect(requestRender).not.toHaveBeenCalled();
+
+  requests[0]!.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  expect(renderer.prefix(WIDE).columns).toBe(2);
+  expect(requests).toHaveLength(1);
+  expect(scheduler.pending.size).toBe(1);
+});
+
+test('a narrow footer that widens requests only the selected icon', () => {
+  const { icons, requests } = createControlledRegistry();
+  const { renderer } = createRenderer('emerald', false, { icons });
+  renderer.prefix(3);
+  expect(requests).toHaveLength(0);
+  renderer.prefix(WIDE);
+  renderer.prefix(WIDE);
+  expect(requests.map(r => r.name)).toEqual(['emerald']);
+});
+
+test('footer shows its text immediately, then frame zero on the first repaint after loading when idle', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { footer, requestRender } = createFooter('ruby', false, icons);
+  const baseline = createFooter().footer.render(80);
+  expect(footer.render(80)).toEqual(baseline);
+  expect(footer.render(80)).toEqual(baseline);
+  expect(requests).toHaveLength(1);
+  expect(requestRender).not.toHaveBeenCalled();
+
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  const line = footer.render(80)[0] as string;
+  expect(line).toBe(`${placement('ruby', 0, imageId(line))} ${baseline[0]}`);
+  expect(requests).toHaveLength(1);
+});
+
+test('working playback starts after loading even though the agent started mid-load (timer fallback)', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { activity, iconState, scheduler, renderer, requestRender } = createRenderer('ruby', false, { icons });
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  activity.setWorking(true);
+  expect(scheduler.pending.size).toBe(0);
+  expect(requestRender).not.toHaveBeenCalled();
+
+  requests[0]?.resolve();
+  await flush();
+  expect(scheduler.pending.size).toBe(0);
+  expect(requestRender).toHaveBeenCalledTimes(1);
+
+  const id = imageId(renderer.prefix(WIDE).escape);
+  expect([...scheduler.pending.values()].map(timer => timer.delayMs)).toEqual([100]);
+  scheduler.tick();
+  expect(renderer.prefix(WIDE).escape).toBe(placement('ruby', 1, id));
+  expect(iconState.getIcon()).toBe('ruby');
+});
+
+test('idle at completion, working before the next prefix: activity alone starts no timer', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { activity, scheduler, renderer } = createRenderer('ruby', false, { icons });
+  renderer.prefix(WIDE);
+  requests[0]?.resolve();
+  await flush();
+  activity.setWorking(true);
+  expect(scheduler.pending.size).toBe(0);
+  renderer.prefix(WIDE);
+  expect(scheduler.pending.size).toBe(1);
+});
+
+test('native upload reuse works after an async load and activity changes mid-load', async () => {
+  useNativeTerminal();
+  const { icons, requests } = createControlledRegistry();
+  const { activity, scheduler, renderer, requestRender } = createRenderer('ruby', false, { icons, fullscreen: () => true, rows: () => 24 });
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  activity.setWorking(true);
+  activity.setWorking(false);
+  expect(requestRender).not.toHaveBeenCalled();
+
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  const first = renderer.prefix(WIDE).escape;
+  expect(first).toContain('a=f');
+  expect(first).toContain('a=a,s=1,c=1');
+  const reused = renderer.prefix(WIDE).escape;
+  expect(reused).toContain('a=p');
+  expect(reused).not.toContain('a=f');
+  activity.setWorking(true);
+  expect(renderer.prefix(WIDE).escape).toContain('a=a,s=3,v=1');
+  expect(scheduler.pending.size).toBe(0);
+});
+
+test('a completion queued before deferred cleanup triggers no icon repaint or synchronous write after disable', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { footer, config, requestRender, write, setFooter } = createFooter('ruby', false, icons);
+  footer.render(80);
+  requests[0]?.resolve();
+  config.enabled = false;
+  expect(footer.render(80)).toEqual([]);
+  await flush();
+  expect(write).not.toHaveBeenCalled();
+  expect(setFooter.mock.calls).toEqual([[undefined]]);
+  // Only the teardown's own repaint request, none from the icon.
+  expect(requestRender).toHaveBeenCalledTimes(1);
+});
+
+test('rapid re-enable starts a fresh request instead of trusting the invalidated one', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { footer, config, requestRender, write } = createFooter('ruby', false, icons);
+  footer.render(80);
+  config.enabled = false;
+  footer.render(80);
+  config.enabled = true;
+  footer.render(80);
+  expect(requests).toHaveLength(2);
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).not.toHaveBeenCalled();
+  expect(footer.render(80)[0]).not.toContain('_G');
+  expect(requests).toHaveLength(2);
+  requests[1]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+function lateResultSetup() {
+  const registry = createControlledRegistry();
+  const rig = createRenderer('ruby', true, { icons: registry.icons });
+  rig.renderer.prefix(WIDE);
+  return { ...registry, ...rig };
+}
+
+test('late results after a different-icon reset do nothing', async () => {
+  const { requests, iconState, renderer, scheduler, requestRender, write } = lateResultSetup();
+  iconState.resetSession('diamond');
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1); // the reset's own repaint only
+  expect(scheduler.pending.size).toBe(0);
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  expect(requests.map(r => r.name)).toEqual(['ruby', 'diamond']);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('late results after a same-icon reset are ignored and a new request is made', async () => {
+  const { requests, iconState, renderer, scheduler, requestRender } = lateResultSetup();
+  iconState.resetSession('ruby');
+  requestRender.mockClear();
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).not.toHaveBeenCalled();
+  expect(scheduler.pending.size).toBe(0);
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  expect(requests).toHaveLength(2);
+  requests[1]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  expect(renderer.prefix(WIDE).columns).toBe(2);
+});
+
+test('late results after clear or dispose request no render, timer or placement', async () => {
+  const cleared = lateResultSetup();
+  cleared.renderer.clear();
+  cleared.requests[0]?.resolve();
+  await flush();
+  expect(cleared.requestRender).not.toHaveBeenCalled();
+  expect(cleared.scheduler.pending.size).toBe(0);
+
+  const disposed = lateResultSetup();
+  disposed.renderer.dispose();
+  disposed.requests[0]?.resolve();
+  await flush();
+  expect(disposed.requestRender).not.toHaveBeenCalled();
+  expect(disposed.scheduler.pending.size).toBe(0);
+  expect(disposed.write).not.toHaveBeenCalled();
+  expect(disposed.renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+});
+
+test('shrinking to zero while pending requests no repaint; widening shows the ready icon', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { renderer, scheduler, requestRender } = createRenderer('ruby', true, { icons });
+  renderer.prefix(WIDE);
+  expect(renderer.prefix(0)).toEqual({ escape: '', columns: 0 });
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).not.toHaveBeenCalled();
+  expect(scheduler.pending.size).toBe(0);
+  expect(renderer.prefix(WIDE).columns).toBe(2);
+  expect(requests).toHaveLength(1);
+  expect(scheduler.pending.size).toBe(1);
+});
+
+test('exactly one completion repaint when eligible, with hidden placement and inline cleanup while pending', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { renderer, requestRender, write } = createRenderer('ruby', false, { icons });
+  for (let i = 0; i < 3; i++) expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  renderer.invalidate();
+  requests[0]?.resolve();
+  await flush();
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  const shown = renderer.prefix(WIDE);
+  expect(shown.columns).toBe(2);
+  expect(requestRender).toHaveBeenCalledTimes(1);
+  // Ready frames survive a resize to narrow and back.
+  expect(renderer.prefix(3).escape).toBe(deleteKittyImage(imageId(shown.escape)));
+  expect(renderer.prefix(WIDE).columns).toBe(2);
+  expect(requests).toHaveLength(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('pending icon change inline-cleans the old placement without a placeholder', () => {
+  const { icons, loaded, requests } = createControlledRegistry();
+  loaded.set('ruby', framesOf('ruby'));
+  const { iconState, renderer } = createRenderer('ruby', false, { icons });
+  const id = imageId(renderer.prefix(WIDE).escape);
+  iconState.resetSession('diamond');
+  expect(renderer.prefix(WIDE)).toEqual({ escape: deleteKittyImage(id), columns: 0 });
+  expect(requests.map(r => r.name)).toEqual(['diamond']);
+});
+
+test('same-name reset and clear/reuse show ready frames immediately; activity before the next prefix cannot animate', async () => {
+  const { icons, requests } = createControlledRegistry();
+  const { activity, iconState, scheduler, renderer, requestRender } = createRenderer('ruby', false, { icons });
+  renderer.prefix(WIDE);
+  requests[0]?.resolve();
+  await flush();
+  const id = imageId(renderer.prefix(WIDE).escape);
+
+  requestRender.mockClear();
+  iconState.resetSession('ruby');
+  activity.setWorking(true);
+  expect(scheduler.pending.size).toBe(0);
+  expect(renderer.prefix(WIDE).escape).toBe(placement('ruby', 0, id));
+  expect(scheduler.pending.size).toBe(1);
+
+  renderer.clear();
+  activity.setWorking(false);
+  activity.setWorking(true);
+  expect(scheduler.pending.size).toBe(0);
+  expect(renderer.prefix(WIDE).escape).toBe(placement('ruby', 0, id));
+  expect(requests).toHaveLength(1);
+});
+
+test('a failed load leaves the footer usable, raises no unhandled rejection, does not retry, and retries next session', async () => {
+  const unhandled = mock(() => {});
+  process.on('unhandledRejection', unhandled);
+  cleanups.push(() => process.off('unhandledRejection', unhandled));
+  const { icons, requests } = createControlledRegistry();
+  const { activity, iconState, scheduler, renderer, requestRender } = createRenderer('ruby', true, { icons });
+  renderer.prefix(WIDE);
+  requests[0]?.reject();
+  await flush();
+  for (let i = 0; i < 3; i++) expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  activity.setWorking(false);
+  activity.setWorking(true);
+  expect(requests).toHaveLength(1);
+  expect(requestRender).not.toHaveBeenCalled();
+  expect(scheduler.pending.size).toBe(0);
+
+  iconState.resetSession('ruby');
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  expect(requests.map(r => r.name)).toEqual(['ruby', 'ruby']);
+  requests[1]?.resolve();
+  await flush();
+  expect(renderer.prefix(WIDE).columns).toBe(2);
+  expect(unhandled).not.toHaveBeenCalled();
 });
