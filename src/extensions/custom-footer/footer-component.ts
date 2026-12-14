@@ -50,7 +50,10 @@ export class CustomFooterComponent implements Component {
       write: data => deps.tui.terminal.write(data),
       fullscreen: () => deps.tui.mode === 'fullscreen',
       rows: () => deps.tui.terminal.rows,
-      screenReset: () => 'getScreenLines' in deps.tui && typeof deps.tui.getScreenLines === 'function' && deps.tui.getScreenLines().length === 0,
+      screenLines: () => {
+        const tui = deps.tui as { getScreenLines?: () => string[] };
+        return typeof tui.getScreenLines === 'function' ? tui.getScreenLines() : undefined;
+      },
     });
   }
 

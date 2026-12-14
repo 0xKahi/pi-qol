@@ -1,6 +1,16 @@
 import { afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { dye } from '@0xkahi/cli-dye';
-import { deleteKittyImage, encodeKitty, getCapabilities, setCapabilities, visibleWidth } from '@earendil-works/pi-tui';
+import {
+  type Component,
+  deleteKittyImage,
+  encodeKitty,
+  getCapabilities,
+  setCapabilities,
+  type Terminal,
+  TuiAltScreen,
+  VStack,
+  visibleWidth,
+} from '@earendil-works/pi-tui';
 import { AgentActivityState } from '../../src/extensions/custom-footer/agent-activity-state';
 import { AgentDisplayState } from '../../src/extensions/custom-footer/agent-display-state';
 import { AnimatedIconState } from '../../src/extensions/custom-footer/animated-icon/animated-icon-state';
@@ -60,7 +70,13 @@ afterEach(() => {
   dye.setEnabled(undefined);
 });
 
-function createFooter(icon?: AnimatedIconName, agentName = false, icons?: AnimatedIconRegistry) {
+function createFooter(
+  icon?: AnimatedIconName,
+  agentName = false,
+  icons?: AnimatedIconRegistry,
+  tuiExtra: Record<string, unknown> = {},
+  realTui?: unknown,
+) {
   const activity = new AgentActivityState();
   const iconState = new AnimatedIconState();
   iconState.resetSession(icon);
@@ -75,7 +91,7 @@ function createFooter(icon?: AnimatedIconName, agentName = false, icons?: Animat
     defaultAgentName: 'DEFAULT',
   };
   const footer = new CustomFooterComponent({
-    tui: { requestRender, terminal: { write } },
+    tui: realTui ?? { requestRender, terminal: { write }, ...tuiExtra },
     theme: { fg: (_color: string, text: string) => text },
     footerData: {
       getGitBranch: () => 'main',
@@ -135,7 +151,12 @@ function createScheduler() {
 function createRenderer(
   icon?: AnimatedIconName,
   working = false,
-  extra: { fullscreen?: () => boolean; rows?: () => number; screenReset?: () => boolean; icons?: AnimatedIconRegistry } = {},
+  extra: {
+    fullscreen?: () => boolean;
+    rows?: () => number;
+    screenLines?: () => readonly string[] | undefined;
+    icons?: AnimatedIconRegistry;
+  } = {},
 ) {
   const activity = new AgentActivityState();
   const iconState = new AnimatedIconState();
@@ -160,6 +181,21 @@ function placement(icon: AnimatedIconName, frame: number, id: number): string {
 }
 
 const WIDE = 80;
+
+/** Models Pi's fullscreen screen: renders can be measured and discarded; only commit() updates the snapshot. */
+function createScreen(initial: string[] = []) {
+  let committed = initial;
+  return {
+    lines: () => committed,
+    /** Pi displayed these rendered footer lines. */
+    commit(...rendered: string[]) {
+      committed = rendered.map(output => `${output} footer`);
+    },
+    reset() {
+      committed = [];
+    },
+  };
+}
 
 test('unset icon preserves the first footer line on Kitty', () => {
   expect(dye.strip(createFooter().footer.render(80)[0]!)).toBe('DIR demo \uE0B6\uF418 main\uE0B4 • session-name');
@@ -377,70 +413,80 @@ test('native megamind uploads 15 frames at 100 ms, loops while working and stops
   expect(scheduler.pending.size).toBe(0);
 });
 
+const fullscreenRig = (screen: ReturnType<typeof createScreen>, extra: Parameters<typeof createRenderer>[2] = {}) => ({
+  fullscreen: () => true,
+  rows: () => 24,
+  screenLines: screen.lines,
+  ...extra,
+});
+
+/** Render and let Pi display (commit) the result. */
+function display(screen: ReturnType<typeof createScreen>, renderer: AnimatedIconRenderer, width = WIDE): string {
+  const output = renderer.prefix(width).escape;
+  screen.commit(output);
+  return output;
+}
+
 test('native fullscreen reuses placements only at unchanged width, height and mode', () => {
   useNativeTerminal();
   let fullscreen = true;
   let rows = 24;
-  let screenReset = false;
-  const { activity, scheduler, renderer } = createRenderer('ruby', false, {
-    fullscreen: () => fullscreen,
-    rows: () => rows,
-    screenReset: () => screenReset,
-  });
-  const first = renderer.prefix(WIDE).escape;
+  const screen = createScreen();
+  const { activity, scheduler, renderer } = createRenderer('ruby', false, fullscreenRig(screen, { fullscreen: () => fullscreen, rows: () => rows }));
+  const first = display(screen, renderer);
   expect(first).toContain('a=f');
-  const placed = renderer.prefix(WIDE).escape;
+  const placed = display(screen, renderer);
   expect(placed).toContain('a=p');
   expect(placed).not.toContain('f=100');
   expect(placed).not.toContain('a=f');
 
   activity.setWorking(true);
-  const working = renderer.prefix(WIDE).escape;
+  const working = display(screen, renderer);
   expect(working).toContain('a=p');
   expect(working).toContain('a=a,s=3,v=1');
 
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=p');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=p');
   rows = 30;
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=p');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=p');
 
   fullscreen = false;
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
   fullscreen = true;
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=p');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=p');
 
   renderer.invalidate();
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=p');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=p');
 
-  screenReset = true;
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=f');
-  screenReset = false;
-  expect(renderer.prefix(WIDE + 1).escape).toContain('a=p');
+  screen.reset();
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=f');
+  expect(display(screen, renderer, WIDE + 1)).toContain('a=p');
   expect(scheduler.pending.size).toBe(0);
 });
 
 test('native animation re-uploads on invalidate, icon change, and after being hidden', () => {
   useNativeTerminal();
-  const { iconState, renderer, requestRender } = createRenderer('ruby', false, { fullscreen: () => true, rows: () => 24 });
-  const first = renderer.prefix(WIDE).escape;
-  expect(renderer.prefix(WIDE).escape).toContain('a=p');
+  const screen = createScreen();
+  const { iconState, renderer, requestRender } = createRenderer('ruby', false, fullscreenRig(screen));
+  const first = display(screen, renderer);
+  expect(display(screen, renderer)).toContain('a=p');
 
   renderer.invalidate();
-  expect(renderer.prefix(WIDE).escape).toBe(first);
-  expect(renderer.prefix(WIDE).escape).toContain('a=p');
+  expect(display(screen, renderer)).toContain('a=f');
+  expect(display(screen, renderer)).toContain('a=p');
 
   iconState.resetSession('diamond');
   expect(requestRender).toHaveBeenCalledTimes(1);
-  const changed = renderer.prefix(WIDE).escape;
+  const changed = display(screen, renderer);
   expect(changed).toContain('a=f');
   expect(changed).not.toBe(first);
 
   expect(renderer.prefix(3).escape).toBe(deleteKittyImage(imageId(changed)));
-  expect(renderer.prefix(WIDE).escape).toContain('a=f');
+  expect(display(screen, renderer)).toContain('a=f');
 });
 
 test.each([false, true])('icon state changes while known narrow request no renders (native=%s)', native => {
@@ -647,7 +693,8 @@ test('idle at completion, working before the next prefix: activity alone starts 
 test('native upload reuse works after an async load and activity changes mid-load', async () => {
   useNativeTerminal();
   const { icons, requests } = createControlledRegistry();
-  const { activity, scheduler, renderer, requestRender } = createRenderer('ruby', false, { icons, fullscreen: () => true, rows: () => 24 });
+  const screen = createScreen();
+  const { activity, scheduler, renderer, requestRender } = createRenderer('ruby', false, fullscreenRig(screen, { icons }));
   expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
   activity.setWorking(true);
   activity.setWorking(false);
@@ -656,14 +703,14 @@ test('native upload reuse works after an async load and activity changes mid-loa
   requests[0]?.resolve();
   await flush();
   expect(requestRender).toHaveBeenCalledTimes(1);
-  const first = renderer.prefix(WIDE).escape;
+  const first = display(screen, renderer);
   expect(first).toContain('a=f');
   expect(first).toContain('a=a,s=1,c=1');
-  const reused = renderer.prefix(WIDE).escape;
+  const reused = display(screen, renderer);
   expect(reused).toContain('a=p');
   expect(reused).not.toContain('a=f');
   activity.setWorking(true);
-  expect(renderer.prefix(WIDE).escape).toContain('a=a,s=3,v=1');
+  expect(display(screen, renderer)).toContain('a=a,s=3,v=1');
   expect(scheduler.pending.size).toBe(0);
 });
 
@@ -842,4 +889,468 @@ test('a failed load leaves the footer usable, raises no unhandled rejection, doe
   await flush();
   expect(renderer.prefix(WIDE).columns).toBe(2);
   expect(unhandled).not.toHaveBeenCalled();
+});
+
+test('fullscreen discarded renders on a nonempty screen keep uploading until a render is committed', () => {
+  useNativeTerminal();
+  const screen = createScreen(['previous output']);
+  const { renderer, scheduler, requestRender } = createRenderer('ruby', false, fullscreenRig(screen));
+  const measured = renderer.prefix(WIDE).escape;
+  expect(measured).toContain('a=f');
+  expect(renderer.prefix(WIDE).escape).toBe(measured);
+  expect(renderer.prefix(WIDE).escape).toBe(measured);
+  expect(measured.match(/a=f,/g)).toHaveLength(framesOf('ruby').frames.length - 1);
+  expect(measured).toContain('a=a,s=1,c=1');
+  expect(measured).not.toContain('a=p');
+
+  screen.commit(measured);
+  const next = renderer.prefix(WIDE).escape;
+  expect(next).toContain('a=p');
+  expect(next).not.toContain('a=f');
+  expect(scheduler.pending.size).toBe(0);
+  expect(requestRender).not.toHaveBeenCalled();
+});
+
+test('fullscreen frames that finish loading while working are uploaded in the first displayed render', async () => {
+  useNativeTerminal();
+  const { icons, requests } = createControlledRegistry();
+  const screen = createScreen(['previous output']);
+  const { activity, renderer } = createRenderer('ruby', true, fullscreenRig(screen, { icons }));
+  expect(renderer.prefix(WIDE)).toEqual({ escape: '', columns: 0 });
+  requests[0]?.resolve();
+  await flush();
+
+  const first = renderer.prefix(WIDE).escape;
+  expect(first).toContain('a=f');
+  expect(first).toContain('a=a,s=3,v=1');
+  expect(renderer.prefix(WIDE).escape).toBe(first);
+
+  screen.commit(first);
+  const reused = renderer.prefix(WIDE).escape;
+  expect(reused).toContain('a=p');
+  expect(reused).not.toContain('a=f');
+  expect(reused).toContain('a=a,s=3,v=1');
+
+  activity.setWorking(false);
+  expect(renderer.prefix(WIDE).escape).toContain('a=a,s=1,c=1');
+});
+
+test('footer passes the fullscreen snapshot so discarded renders still upload', () => {
+  useNativeTerminal();
+  const screen = createScreen(['previous output']);
+  const { footer } = createFooter('ruby', false, undefined, {
+    mode: 'fullscreen',
+    getScreenLines: screen.lines,
+    terminal: { rows: 24, write: () => {} },
+  });
+  const first = footer.render(WIDE)[0] as string;
+  expect(first).toContain('a=f');
+  expect(footer.render(WIDE)[0]).toBe(first);
+  screen.commit(first);
+  const next = footer.render(WIDE)[0] as string;
+  expect(next).toContain('a=p');
+  expect(next).not.toContain('a=f');
+});
+
+test('an empty screen confirms the first committed upload and then reuses it', () => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { activity, renderer, scheduler, requestRender } = createRenderer('ruby', false, fullscreenRig(screen));
+  const first = renderer.prefix(WIDE).escape;
+  expect(renderer.prefix(WIDE).escape).toBe(first);
+  expect(first).toContain('a=f');
+
+  screen.commit(first);
+  for (const working of [false, true, false]) {
+    activity.setWorking(working);
+    const next = display(screen, renderer);
+    expect(next).toContain('a=p');
+    expect(next).not.toContain('a=f');
+  }
+  expect(scheduler.pending.size).toBe(0);
+  // Only the two real activity transitions request repaints; confirmation adds none.
+  expect(requestRender).toHaveBeenCalledTimes(2);
+});
+
+test('an unavailable snapshot uploads on every eligible render without timers or extra repaints', () => {
+  useNativeTerminal();
+  const { activity, renderer, scheduler, requestRender } = createRenderer('ruby', false, {
+    fullscreen: () => true,
+    rows: () => 24,
+    screenLines: () => undefined,
+  });
+  for (let i = 0; i < 3; i++) {
+    const output = renderer.prefix(WIDE).escape;
+    expect(output).toContain('a=f');
+    expect(output).not.toContain('a=p');
+  }
+  activity.setWorking(true);
+  requestRender.mockClear();
+  for (let i = 0; i < 3; i++) expect(renderer.prefix(WIDE).escape).toContain('a=f');
+  expect(scheduler.pending.size).toBe(0);
+  expect(requestRender).not.toHaveBeenCalled();
+});
+
+type InvalidationContext = {
+  renderer: AnimatedIconRenderer;
+  screen: ReturnType<typeof createScreen>;
+  state: { rows: number; fullscreen: boolean; width: number };
+  iconState: AnimatedIconState;
+};
+
+const invalidations: Array<[string, (ctx: InvalidationContext) => void]> = [
+  [
+    'width change',
+    ({ state }) => {
+      state.width += 1;
+    },
+  ],
+  [
+    'row change',
+    ({ state }) => {
+      state.rows += 1;
+    },
+  ],
+  [
+    're-entering fullscreen',
+    ({ state, renderer }) => {
+      state.fullscreen = false;
+      renderer.prefix(state.width);
+      state.fullscreen = true;
+    },
+  ],
+  ['hiding the icon', ({ renderer, screen }) => screen.commit(renderer.prefix(3).escape)],
+  ['icon change', ({ iconState }) => iconState.resetSession('diamond')],
+  ['explicit invalidation', ({ renderer }) => renderer.invalidate()],
+  ['screen reset', ({ screen }) => screen.reset()],
+  ['clear', ({ renderer }) => renderer.clear()],
+];
+
+test.each(invalidations)('after %s, a discarded replacement does not count as the upload', (_name, invalidate) => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const state = { rows: 24, fullscreen: true, width: WIDE };
+  const { renderer, iconState } = createRenderer(
+    'ruby',
+    false,
+    fullscreenRig(screen, { fullscreen: () => state.fullscreen, rows: () => state.rows }),
+  );
+  display(screen, renderer);
+  expect(display(screen, renderer)).toContain('a=p');
+
+  invalidate({ renderer, screen, state, iconState });
+  const discarded = renderer.prefix(state.width).escape;
+  expect(discarded).toContain('a=f');
+  const retried = renderer.prefix(state.width).escape;
+  expect(retried).toContain('a=f');
+  expect(retried).toContain('a=a,s=1,c=1');
+
+  const shown = renderer.prefix(state.width).escape;
+  screen.commit(shown);
+  expect(shown).toContain('a=f');
+  expect(renderer.prefix(state.width).escape).toContain('a=p');
+});
+
+function ids(output: string): Set<number> {
+  return new Set([...output.matchAll(/_G[^;\\]*?\bi=(\d+)/g)].map(match => Number(match[1])));
+}
+
+test('invalidated idle, discarded working, then idle never confirms from the unchanged previous output', () => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { activity, renderer } = createRenderer('ruby', false, fullscreenRig(screen));
+  const idle = display(screen, renderer);
+  // Confirmed, but Pi keeps the original upload on screen (placement output is not committed).
+  expect(renderer.prefix(WIDE).escape).toContain('a=p');
+  const [oldId] = [...ids(idle)];
+
+  renderer.invalidate();
+  activity.setWorking(true);
+  const discardedWorking = renderer.prefix(WIDE).escape;
+  expect(discardedWorking).toContain('a=a,s=3,v=1');
+  expect(discardedWorking).toContain(`i=${oldId}`);
+  activity.setWorking(false);
+
+  // Screen still holds the old idle bytes: the identical sequence must not count as the new upload.
+  const replacement = renderer.prefix(WIDE).escape;
+  expect(replacement).toContain('a=f');
+  expect(replacement).toContain('a=a,s=1,c=1');
+  expect(replacement).toContain(deleteKittyImage(oldId as number));
+  const newIds = [...ids(replacement)].filter(id => id !== oldId);
+  expect(newIds).toHaveLength(1);
+  expect(replacement).not.toContain(idle);
+  expect(placementIds(replacement, oldId as number)).toBe(false);
+
+  // Retries keep the same fresh slot and nothing stale confirms it.
+  expect(renderer.prefix(WIDE).escape).toBe(replacement);
+  screen.commit(replacement);
+  const confirmed = renderer.prefix(WIDE).escape;
+  expect(confirmed).toContain('a=p');
+  expect(confirmed).toContain(`i=${newIds[0]}`);
+  expect(confirmed).not.toContain('a=f');
+  expect(confirmed).not.toContain('a=d');
+});
+
+/** True when the escape transmits or places an image with the given ID (deletions excluded). */
+function placementIds(output: string, id: number): boolean {
+  return output.replace(deleteKittyImage(id), '').includes(`i=${id}`);
+}
+
+function deletedIds(output: string): number[] {
+  return [...output.matchAll(/a=d,d=I,i=(\d+)/g)].map(match => Number(match[1]));
+}
+
+test('multiple discarded rotations keep every outstanding deletion until the screen shows them', () => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { activity, renderer } = createRenderer('ruby', false, fullscreenRig(screen));
+  const original = display(screen, renderer);
+  const [id0] = [...ids(original)] as [number];
+  renderer.prefix(WIDE);
+
+  // First replacement collides with the displayed upload and is discarded.
+  renderer.invalidate();
+  activity.setWorking(true);
+  renderer.prefix(WIDE);
+  activity.setWorking(false);
+  const first = renderer.prefix(WIDE).escape;
+  const [id1] = [...ids(first)].filter(id => id !== id0) as [number];
+  expect(deletedIds(first)).toEqual([id0]);
+
+  // Pi displays the upload but not its cleanup; the next replacement must still carry both deletions.
+  const uploadOnly = first.replace(deleteKittyImage(id0), '');
+  screen.commit(uploadOnly);
+  renderer.prefix(WIDE);
+  renderer.invalidate();
+  activity.setWorking(true);
+  renderer.prefix(WIDE);
+  activity.setWorking(false);
+  const second = renderer.prefix(WIDE).escape;
+  const id2 = [...ids(second)].find(id => id !== id0 && id !== id1) as number;
+  expect(id2).toBeDefined();
+  expect(deletedIds(second).sort()).toEqual([id0, id1].sort());
+  expect(deletedIds(second)).not.toContain(id2);
+  expect(renderer.prefix(WIDE).escape).toBe(second);
+
+  screen.commit(second);
+  const confirmed = renderer.prefix(WIDE).escape;
+  expect(confirmed).toContain('a=p');
+  expect(deletedIds(confirmed)).toEqual([]);
+});
+
+test('discarded hide output is replayed and a returning icon never deletes its new image', () => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { renderer, write } = createRenderer('ruby', false, fullscreenRig(screen));
+  const [oldId] = [...ids(display(screen, renderer))] as [number];
+  display(screen, renderer);
+
+  const hidden = renderer.prefix(3).escape;
+  expect(hidden).toBe(deleteKittyImage(oldId));
+  expect(renderer.prefix(3).escape).toBe(hidden);
+  expect(renderer.prefix(0).escape).toBe(hidden);
+
+  // Returning before the deletion is displayed carries it, without touching the new image.
+  const shown = renderer.prefix(WIDE).escape;
+  expect(deletedIds(shown)).toEqual([oldId]);
+  const [newId] = [...ids(shown)].filter(id => id !== oldId) as [number];
+  expect(newId).toBeDefined();
+  expect(placementIds(shown, oldId)).toBe(false);
+
+  screen.commit(shown);
+  expect(renderer.prefix(3).escape).toBe(deleteKittyImage(newId));
+  screen.commit(deleteKittyImage(newId));
+  expect(renderer.prefix(3).escape).toBe('');
+  expect(write).not.toHaveBeenCalled();
+});
+
+test.each(['clear', 'dispose'] as const)('%s while a replacement is pending releases the active and retired images together', method => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { activity, renderer, write } = createRenderer('ruby', false, fullscreenRig(screen));
+  const [id0] = [...ids(display(screen, renderer))] as [number];
+  renderer.prefix(WIDE);
+  renderer.invalidate();
+  activity.setWorking(true);
+  renderer.prefix(WIDE);
+  activity.setWorking(false);
+  const pending = renderer.prefix(WIDE).escape;
+  const [id1] = [...ids(pending)].filter(id => id !== id0) as [number];
+
+  renderer[method]();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(deletedIds(write.mock.calls[0]?.[0] as string).sort()).toEqual([id0, id1].sort());
+  renderer.dispose();
+  expect(write).toHaveBeenCalledTimes(1);
+  if (method === 'clear') expect(renderer.prefix(3).escape).toBe('');
+});
+
+test('native, timer, native at the same layout uploads completely before placement-only playback', () => {
+  useNativeTerminal();
+  const screen = createScreen();
+  const { activity, renderer, scheduler } = createRenderer('ruby', false, fullscreenRig(screen));
+  display(screen, renderer);
+  expect(display(screen, renderer)).toContain('a=p');
+
+  // Same layout, but the terminal now only supports timer-based placement.
+  delete process.env.KITTY_WINDOW_ID;
+  process.env.TERM_PROGRAM = 'wezterm';
+  const timer = display(screen, renderer);
+  expect(timer).not.toContain('a=f');
+  expect(timer).not.toContain('a=p');
+  activity.setWorking(true);
+  expect(scheduler.pending.size).toBe(1);
+
+  useNativeTerminal();
+  let upload = '';
+  expect(() => {
+    upload = display(screen, renderer);
+  }).not.toThrow();
+  expect(upload).toContain('a=f');
+  expect(upload).toContain('a=a,s=3,v=1');
+  const reused = display(screen, renderer);
+  expect(reused).toContain('a=p');
+  expect(reused).not.toContain('a=f');
+});
+
+/** Native fullscreen rig whose retired deletion (the old image) is outstanding because the replacement was discarded. */
+function outstandingRetirement() {
+  useNativeTerminal();
+  const screen = createScreen();
+  const state = { snapshot: true, fullscreen: true };
+  const rig = createRenderer('ruby', false, {
+    fullscreen: () => state.fullscreen,
+    rows: () => 24,
+    screenLines: () => (state.snapshot ? screen.lines() : undefined),
+  });
+  const [oldId] = [...ids(display(screen, rig.renderer))] as [number];
+  rig.renderer.prefix(WIDE);
+  rig.renderer.invalidate();
+  rig.activity.setWorking(true);
+  rig.renderer.prefix(WIDE);
+  rig.activity.setWorking(false);
+  const replacement = rig.renderer.prefix(WIDE).escape;
+  expect(deletedIds(replacement)).toEqual([oldId]);
+  return { ...rig, screen, state, oldId, replacement };
+}
+
+test('native fullscreen without a snapshot keeps outstanding and hide deletions until teardown', () => {
+  const { renderer, write, state, oldId, replacement } = outstandingRetirement();
+  const [newId] = [...ids(replacement)].filter(id => id !== oldId) as [number];
+  state.snapshot = false;
+
+  for (let i = 0; i < 2; i++) {
+    const unavailable = renderer.prefix(WIDE).escape;
+    expect(unavailable).toContain('a=f');
+    expect(deletedIds(unavailable)).toEqual([oldId]);
+  }
+  for (let i = 0; i < 2; i++) {
+    const hidden = renderer.prefix(3).escape;
+    expect(deletedIds(hidden).sort()).toEqual([oldId, newId].sort());
+  }
+  // The hidden slot stays outstanding too, so a later teardown releases everything exactly once.
+  renderer.clear();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(deletedIds(write.mock.calls[0]?.[0] as string).sort()).toEqual([oldId, newId].sort());
+});
+
+test('timer and regular-screen output keep outstanding retired cleanup until it is displayed', () => {
+  const { renderer, screen, state, oldId, activity } = outstandingRetirement();
+  state.snapshot = false;
+  state.fullscreen = false;
+
+  // Regular-screen native replacement.
+  for (let i = 0; i < 2; i++) expect(deletedIds(renderer.prefix(WIDE).escape)).toEqual([oldId]);
+
+  // Timer-based replacement.
+  delete process.env.KITTY_WINDOW_ID;
+  process.env.TERM_PROGRAM = 'wezterm';
+  for (let i = 0; i < 2; i++) expect(deletedIds(renderer.prefix(WIDE).escape)).toEqual([oldId]);
+  activity.setWorking(false);
+  expect(deletedIds(renderer.prefix(3).escape)).toContain(oldId);
+  expect(deletedIds(renderer.prefix(3).escape)).toEqual([oldId]);
+
+  // A snapshot that shows the cleanup finally settles it.
+  state.snapshot = true;
+  screen.commit(deleteKittyImage(oldId));
+  expect(deletedIds(renderer.prefix(WIDE).escape)).toEqual([]);
+  expect(deletedIds(renderer.prefix(3).escape)).not.toContain(oldId);
+});
+
+function createFakeTerminal(columns = 100, rows = 24) {
+  const writes: string[] = [];
+  const terminal: Terminal = {
+    start: () => {},
+    stop: () => {},
+    drainInput: async () => {},
+    write: data => void writes.push(data),
+    columns,
+    rows,
+    kittyProtocolActive: false,
+    moveBy: () => {},
+    hideCursor: () => {},
+    showCursor: () => {},
+    clearLine: () => {},
+    clearFromCursor: () => {},
+    clearScreen: () => {},
+    setTitle: () => {},
+    setProgress: () => {},
+    setProgramStatus: () => {},
+  };
+  return { terminal, writes };
+}
+
+test('real TuiAltScreen uploads the complete animation in the first displayed footer, then reuses it', () => {
+  useNativeTerminal();
+  const { terminal, writes } = createFakeTerminal();
+  const tui = new TuiAltScreen(terminal);
+  const { footer, activity } = createFooter('ruby', false, undefined, {}, tui);
+  tui.start();
+  cleanups.push(() => tui.stop());
+
+  let footerRenders = 0;
+  const countedFooter: Component = {
+    render: width => {
+      footerRenders++;
+      return footer.render(width);
+    },
+    invalidate: () => footer.invalidate(),
+  };
+  const body: Component = { render: () => ['transcript line one', 'transcript line two'], invalidate: () => {} };
+  const footerContainer = new VStack([]);
+  const dock = new VStack([{ component: footerContainer, basis: 'auto' }]);
+  tui.setLayoutRoot(
+    new VStack([
+      { component: body, grow: 1 },
+      { component: dock, basis: 'auto' },
+    ]),
+  );
+  const doRender = () => (tui as unknown as { doRender(): void }).doRender();
+
+  // Nonempty screen without the footer.
+  doRender();
+  expect(tui.getScreenLines().some(line => line.includes('transcript'))).toBe(true);
+
+  footerContainer.addChild(countedFooter);
+  tui.requestRender();
+  const before = writes.length;
+  doRender();
+  expect(footerRenders).toBeGreaterThanOrEqual(2); // measurement and paint
+  const first = writes.slice(before).join('');
+  const frameCount = framesOf('ruby').frames.length;
+  expect(first).toContain('a=T');
+  expect(first.match(/a=f,/g)).toHaveLength(frameCount - 1);
+  expect(first).toContain('a=a,s=1,c=1');
+
+  // Playback changes after the displayed upload are placement-only.
+  for (const working of [true, false, true]) {
+    activity.setWorking(working);
+    const mark = writes.length;
+    doRender();
+    const next = writes.slice(mark).join('');
+    expect(next).toContain('a=p');
+    expect(next).toContain(working ? 'a=a,s=3,v=1' : 'a=a,s=1,c=1');
+    expect(next).not.toContain('a=f');
+    expect(next).not.toContain('a=T');
+  }
 });
