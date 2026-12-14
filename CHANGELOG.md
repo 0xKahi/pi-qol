@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.8
+
+### Patch Changes
+
+- a6fd9d7: Load only the selected animated footer icon when it can be displayed, avoiding unused frame imports at startup. The footer stays usable while frames load or if loading fails.
+
 ## 1.7.7
 
 ### Patch Changes
