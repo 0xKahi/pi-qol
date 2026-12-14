@@ -22,7 +22,8 @@ type RendererOptions = {
   write: (data: string) => void;
   fullscreen?: () => boolean;
   rows?: () => number;
-  screenReset?: () => boolean;
+  /** Previous fullscreen screen lines; [] after a reset, undefined when unavailable. */
+  screenLines?: () => readonly string[] | undefined;
   scheduler?: Scheduler;
   icons?: AnimatedIconRegistry;
 };
@@ -30,7 +31,9 @@ type RendererOptions = {
 type LoadState = 'unrequested' | 'pending' | 'ready' | 'failed';
 
 export class AnimatedIconRenderer {
-  private readonly slot = new KittyImageSlot();
+  private slot = new KittyImageSlot();
+  /** Inline deletions for superseded images, replayed until a displayed screen contains them. */
+  private readonly retired = new Set<string>();
   private readonly unsubscribeActivity: () => void;
   private readonly unsubscribeIcon: () => void;
   private readonly scheduler: Scheduler;
@@ -43,8 +46,8 @@ export class AnimatedIconRenderer {
   private frame = 0;
   private timer: Timer | undefined;
   private visible = false;
-  private uploaded = false;
-  private uploadedLayout: string | undefined;
+  /** Upload evidence for the current selection and fullscreen layout. */
+  private evidence: { layout: string; pending: string | undefined; confirmed: boolean } | undefined;
   private lastWidth: number | undefined;
   private disposed = false;
 
@@ -88,28 +91,25 @@ export class AnimatedIconRenderer {
     const { frames, delaysMs } = loaded;
     if (this.native()) {
       const working = this.options.activity.isWorking();
-      const fullscreen = this.options.fullscreen?.() ?? false;
-      const layout = `${width}x${this.options.rows?.() ?? 0}`;
-      // Regular screen: pi-tui deletes image data on redraw, so always replay the complete upload.
-      // Fullscreen: placements survive until layout changes or pi-tui resets its screen state (e.g. force redraw).
-      const screenReset = this.options.screenReset?.() ?? false;
-      const reuse = fullscreen && !screenReset && this.uploaded && this.uploadedLayout === `fs:${layout}`;
-      const placement = reuse ? this.slot.placeAnimation(working) : this.slot.uploadAnimation(frames, delaysMs, working);
-      this.uploaded = fullscreen;
-      this.uploadedLayout = fullscreen ? `fs:${layout}` : undefined;
-      return { escape: placement, columns: ICON_COLUMNS };
+      if (!(this.options.fullscreen?.() ?? false)) {
+        // Regular screen: pi-tui deletes image data on redraw, so always replay the complete upload.
+        this.invalidate();
+        return { escape: this.outstandingCleanup() + this.slot.uploadAnimation(frames, delaysMs, working), columns: ICON_COLUMNS };
+      }
+      return { escape: this.fullscreenAnimation(frames, delaysMs, working), columns: ICON_COLUMNS };
     }
 
     const frame = frames[this.frame];
     if (!frame) return this.hide();
+    // Placing a single frame drops the slot's native upload, so native evidence must not survive it.
+    this.invalidate();
     this.scheduleNextFrame();
-    return { escape: this.slot.place(frame, { columns: ICON_COLUMNS, rows: 1 }), columns: ICON_COLUMNS };
+    return { escape: this.outstandingCleanup() + this.slot.place(frame, { columns: ICON_COLUMNS, rows: 1 }), columns: ICON_COLUMNS };
   }
 
   /** Re-upload native animation frames on the next render. */
   invalidate(): void {
-    this.uploaded = false;
-    this.uploadedLayout = undefined;
+    this.evidence = undefined;
   }
 
   /** Drop any pending load so its completion is ignored; a later eligible prefix may start a fresh request. */
@@ -123,9 +123,10 @@ export class AnimatedIconRenderer {
     this.cancelPending();
     this.clearTimer();
     this.visible = false;
-    this.uploaded = false;
-    this.uploadedLayout = undefined;
-    this.slot.dispose(data => this.options.write(data));
+    this.invalidate();
+    // Release retired images along with the active one in a single teardown write.
+    const deletion = this.takeRetired() + this.slot.clearInline();
+    if (deletion) this.options.write(deletion);
   }
 
   dispose(): void {
@@ -176,10 +177,88 @@ export class AnimatedIconRenderer {
 
   private hide(): { escape: string; columns: number } {
     this.visible = false;
-    this.uploaded = false;
-    this.uploadedLayout = undefined;
+    this.invalidate();
     this.clearTimer();
-    return { escape: this.slot.clearInline(), columns: 0 };
+    return { escape: this.hideCleanup(), columns: 0 };
+  }
+
+  /**
+   * Pi can discard renders, so a generated upload only counts once it appears in the previous screen:
+   * unsent/pending renders carry the complete upload; confirmed renders only place and set playback.
+   */
+  private fullscreenAnimation(frames: readonly string[], delaysMs: readonly number[], working: boolean): string {
+    const layout = `fs:${this.lastWidth}x${this.options.rows?.() ?? 0}`;
+    if (this.evidence?.layout !== layout) this.invalidate();
+    const snapshot = this.options.screenLines?.();
+    if (!snapshot) {
+      // Nothing can confirm an upload or cleanup without a snapshot: send the complete animation every time
+      // and keep outstanding cleanup until a snapshot shows it or teardown releases it.
+      this.invalidate();
+      return this.cleanup() + this.slot.uploadAnimation(frames, delaysMs, working);
+    }
+    if (snapshot.length === 0) this.invalidate();
+    const displays = (sequence: string) => snapshot.some(line => line.includes(sequence));
+    this.settleRetired(snapshot);
+
+    const evidence = this.evidence;
+    if (evidence?.confirmed) return this.cleanup() + this.slot.placeAnimation(working);
+    if (evidence?.pending !== undefined && displays(evidence.pending)) {
+      evidence.pending = undefined;
+      evidence.confirmed = true;
+      return this.cleanup() + this.slot.placeAnimation(working);
+    }
+
+    let sequence = this.slot.uploadAnimation(frames, delaysMs, working);
+    if (displays(sequence)) {
+      // Identical bytes from an earlier upload are already on screen: they cannot confirm this one, so use a fresh image ID.
+      this.retire();
+      sequence = this.slot.uploadAnimation(frames, delaysMs, working);
+    }
+    this.evidence = { layout, pending: sequence, confirmed: false };
+    return this.cleanup() + sequence;
+  }
+
+  /** Cleanup for a hidden icon; native fullscreen retires the slot and replays cleanup until it is displayed or torn down. */
+  private hideCleanup(): string {
+    if (this.native() && (this.options.fullscreen?.() ?? false)) {
+      const snapshot = this.options.screenLines?.();
+      if (snapshot) this.settleRetired(snapshot);
+      // A returning icon gets a fresh image, so replayed cleanup can never delete its new placement.
+      this.retire();
+      return this.cleanup();
+    }
+    // Regular/timer hide: the slot's own deletion is one-shot; any outstanding retired cleanup is kept, not discarded.
+    return this.outstandingCleanup() + this.slot.clearInline();
+  }
+
+  /** Retired cleanup for non-fullscreen output: settles against a snapshot when one exists, never drops unconfirmed entries. */
+  private outstandingCleanup(): string {
+    if (this.retired.size === 0) return '';
+    const snapshot = this.options.screenLines?.();
+    if (snapshot) this.settleRetired(snapshot);
+    return this.cleanup();
+  }
+
+  private settleRetired(snapshot: readonly string[]): void {
+    for (const deletion of this.retired) if (snapshot.some(line => line.includes(deletion))) this.retired.delete(deletion);
+  }
+
+  /** Replace a placed slot, keeping the old image's deletion for later output. */
+  private retire(): void {
+    const deletion = this.slot.clearInline();
+    if (!deletion) return;
+    this.retired.add(deletion);
+    this.slot = new KittyImageSlot();
+  }
+
+  private cleanup(): string {
+    return [...this.retired].join('');
+  }
+
+  private takeRetired(): string {
+    const cleanup = this.cleanup();
+    this.retired.clear();
+    return cleanup;
   }
 
   private native(): boolean {
