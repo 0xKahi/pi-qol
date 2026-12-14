@@ -1,4 +1,4 @@
-export const ANIMATED_ICON_NAMES = ['ruby', 'emerald', 'diamond', 'coin', 'dehumidifier', 'megamind'] as const;
+export const ANIMATED_ICON_NAMES = ['ruby', 'emerald', 'diamond', 'coin', 'dehumidifier', 'megamind', 'pearl'] as const;
 export type AnimatedIconName = (typeof ANIMATED_ICON_NAMES)[number];
 export type AnimatedIconSetting = AnimatedIconName | 'random';
 

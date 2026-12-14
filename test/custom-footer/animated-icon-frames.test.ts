@@ -27,6 +27,16 @@ describe('animated icon frames', () => {
     expect((await load('diamond')).delaysMs).toEqual([150, 150, 150, 150]);
     expect((await load('coin')).delaysMs).toEqual([100, 100, 100, 100, 100, 100, 100]);
     expect((await load('dehumidifier')).delaysMs).toEqual(Array(16).fill(130));
+    expect((await load('pearl')).delaysMs).toEqual(Array(8).fill(100));
+  });
+
+  test('pearl has 8 distinct 36x36 frames', async () => {
+    const PEARL_FRAMES = await load('pearl');
+    expect(PEARL_FRAMES.frames).toHaveLength(8);
+    expect(new Set(PEARL_FRAMES.frames).size).toBe(8);
+    for (const frame of PEARL_FRAMES.frames) {
+      expect(getPngDimensions(frame)).toEqual({ widthPx: 36, heightPx: 36 });
+    }
   });
 
   test('megamind has 15 distinct 36x36 frames at 100 ms', async () => {

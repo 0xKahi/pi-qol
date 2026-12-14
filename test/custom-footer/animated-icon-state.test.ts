@@ -34,7 +34,8 @@ describe('AnimatedIconState', () => {
       [0.34, 'diamond'],
       [0.5, 'coin'],
       [0.67, 'dehumidifier'],
-      [0.99, 'megamind'],
+      [0.72, 'megamind'],
+        [0.99, 'pearl'],
     ] as const;
 
     for (const [index, [value, icon]] of cases.entries()) {

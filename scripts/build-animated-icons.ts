@@ -19,7 +19,7 @@ const DEFAULT_DELAY_MS = 100;
 const MAGICK = process.env.MAGICK ?? 'magick';
 
 type IconSource = {
-  name: 'ruby' | 'emerald' | 'diamond' | 'coin' | 'dehumidifier' | 'megamind';
+  name: 'ruby' | 'emerald' | 'diamond' | 'coin' | 'dehumidifier' | 'megamind' | 'pearl';
   file: string;
   /** Keep only the first N frames (and their delays); the rest are dropped. */
   maxFrames?: number;
@@ -33,6 +33,7 @@ type IconSource = {
 // dehumidifier.gif is transparent-backed as well.
 // megamind-grid.gif has 16 frames; the last nearly repeats the first, so only frames 0-14 are kept
 // to loop without an extra hold.
+// pearl.gif has 8 frames at 100 ms and is used whole.
 const ICONS: IconSource[] = [
   { name: 'ruby', file: 'ruby.gif' },
   { name: 'emerald', file: 'emerald.gif' },
@@ -40,6 +41,7 @@ const ICONS: IconSource[] = [
   { name: 'coin', file: 'coin.gif' },
   { name: 'dehumidifier', file: 'dehumidifier.gif' },
   { name: 'megamind', file: 'megamind-grid.gif', maxFrames: 15 },
+  { name: 'pearl', file: 'pearl.gif' },
 ];
 
 function magick(args: string[]): string {
