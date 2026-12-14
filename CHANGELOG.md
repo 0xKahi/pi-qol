@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.9
+
+### Patch Changes
+
+- 04f0e62: Fix animated footer icons disappearing in fullscreen on terminals such as Ghostty when Pi measures the footer before displaying it.
+
 ## 1.7.8
 
 ### Patch Changes
