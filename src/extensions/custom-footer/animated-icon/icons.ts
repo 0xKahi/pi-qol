@@ -11,6 +11,7 @@ export const ANIMATED_ICON_LOADERS: AnimatedIconLoaders = {
   coin: async () => (await import('./frames/coin')).COIN_FRAMES,
   dehumidifier: async () => (await import('./frames/dehumidifier')).DEHUMIDIFIER_FRAMES,
   megamind: async () => (await import('./frames/megamind')).MEGAMIND_FRAMES,
+  pearl: async () => (await import('./frames/pearl')).PEARL_FRAMES,
 };
 
 export type AnimatedIconRegistry = {
