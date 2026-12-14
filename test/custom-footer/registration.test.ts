@@ -4,6 +4,7 @@ import { deleteKittyImage, getCapabilities, setCapabilities } from '@earendil-wo
 import type { ConfigLoader } from '../../src/config-loader';
 import { SET_AGENT_NAME_EVENT_ID } from '../../src/constants';
 import { registerCustomFooter } from '../../src/extensions/custom-footer';
+import { animatedIcons } from '../../src/extensions/custom-footer/animated-icon/icons';
 import type { AnimatedIconSetting } from '../../src/extensions/custom-footer/animated-icon/types';
 import type { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import type { CustomFooterComponentDeps } from '../../src/extensions/custom-footer/types';
@@ -137,7 +138,8 @@ describe('custom footer registration', () => {
     }
   });
 
-  test('session_shutdown clears images before marking idle so no render is requested while working', () => {
+  test('session_shutdown clears images before marking idle so no render is requested while working', async () => {
+    await animatedIcons.load('ruby');
     const app = harness();
     app.setAnimatedIcon('ruby');
     const factory = startSession(app).getFactory();
