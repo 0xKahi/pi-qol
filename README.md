@@ -178,7 +178,7 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
   before the badge if enabled. It animates only while Pi is working and shows its
   first frame when idle. It requires Kitty graphics support (e.g. Kitty, Ghostty,
   WezTerm, or Rex); otherwise, including inside tmux, no icon is shown and no space
-  is reserved. `megamind` shows a front-facing smile while idle and loops a full 1.5-second rotation (15 frames at 100 ms) while Pi is working, returning to the smile when work settles. `random` picks one of the seven icons (ruby, emerald, diamond, coin, dehumidifier, megamind, pearl) at each session start.
+  is reserved. `megamind` shows a front-facing smile while idle and loops a full 1.5-second rotation (15 frames at 100 ms) while Pi is working, returning to the smile when work settles. `pmux-bot-type` loops a typing animation (12 frames at 90 ms). `random` picks one of the eight icons (ruby, emerald, diamond, coin, dehumidifier, megamind, pearl, pmux-bot-type) at each session start.
   The footer loads only the selected icon, and only when it can display it.
   While frames load or if loading fails, the footer leaves out the icon without
   reserving space. A failed load can be retried in the next session.
@@ -194,6 +194,20 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
   fetched lazily and cached, refreshing
   at most once every 60 seconds per provider; auth/network failures simply hide
   the segment.
+
+With the custom footer enabled, type `/pi-qol-footer-icon ` to see all choices.
+Use any of the eight icon names listed above, `random` for a fresh pick, or
+`off` to hide the icon and reclaim its space. For example:
+
+```text
+/pi-qol-footer-icon pmux-bot-type
+/pi-qol-footer-icon random
+/pi-qol-footer-icon off
+```
+
+The command works even if no icon is configured. It changes only the current
+session and never writes configuration. The next session restores
+`display.animatedIcon` (no icon if unset). `off` is command-only.
 
 Known difference from pi's built-in footer: the `(auto)` compaction suffix is
 omitted because extensions do not expose reliable live state for it.
@@ -351,7 +365,7 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | `display.tokens`            | `boolean` | `true`    | Show cumulative input/output token counts.       |
 | `display.cache`             | `boolean` | `true`    | Show the custom cache read/write/hit cluster.    |
 | `display.agentName`         | `boolean` | `false`   | Prefix the first line with a padded bold inverse agent badge. |
-| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"coin"` \| `"dehumidifier"` \| `"megamind"` \| `"pearl"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
+| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"coin"` \| `"dehumidifier"` \| `"megamind"` \| `"pearl"` \| `"pmux-bot-type"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
 | `display.subscriptionProviderIcon` | `"auto"` \| `"none"` | `"auto"` | With `"auto"`, show a 2-column provider logo instead of the text label on Kitty-capable terminals when it fits. With `"none"`, always use text. |
 | `display.legacyUsageBar`    | `boolean` | `false`   | Use the old 10-segment, provider-colored `█`/`░` bar in the footer and model picker. |
 | `defaultAgentName`          | `string`  | `DEFAULT` | Agent name restored at the start of each session. |

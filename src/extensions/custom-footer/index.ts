@@ -5,6 +5,7 @@ import type { SubscriptionUsageCache } from '../../libs/subscription-usage';
 import { AgentActivityState } from './agent-activity-state';
 import { AgentDisplayState } from './agent-display-state';
 import { AnimatedIconState } from './animated-icon/animated-icon-state';
+import { ANIMATED_ICON_NAMES } from './animated-icon/types';
 import { CustomFooterComponent } from './footer-component';
 
 export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoader; usageCache: SubscriptionUsageCache }): void {
@@ -13,6 +14,25 @@ export function registerCustomFooter(pi: ExtensionAPI, deps: { config: ConfigLoa
   const agentDisplayState = new AgentDisplayState('DEFAULT');
   const agentActivityState = new AgentActivityState();
   const animatedIconState = new AnimatedIconState();
+
+  const choices = [...ANIMATED_ICON_NAMES, 'random', 'off'] as const;
+  pi.registerCommand('pi-qol-footer-icon', {
+    description: 'Set the custom footer icon for this session',
+    getArgumentCompletions: prefix => choices.filter(value => value.startsWith(prefix)).map(value => ({ value, label: value })),
+    handler: async (args, ctx) => {
+      if (!deps.config.isEnabled('custom_footer')) {
+        ctx.ui.notify('The custom footer is disabled.', 'warning');
+        return;
+      }
+      const argument = args.trim();
+      const choice = choices.find(value => value === argument);
+      if (!choice) {
+        ctx.ui.notify(`Usage: /pi-qol-footer-icon <${choices.join('|')}>`, 'warning');
+        return;
+      }
+      animatedIconState.select(choice === 'off' ? undefined : choice);
+    },
+  });
 
   pi.events.on(SET_AGENT_NAME_EVENT_ID, payload => {
     agentDisplayState.update(payload);

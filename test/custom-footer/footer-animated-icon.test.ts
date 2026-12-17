@@ -19,6 +19,7 @@ import { AnimatedIconRenderer } from '../../src/extensions/custom-footer/animate
 import { ANIMATED_ICON_NAMES, type AnimatedIconFrames, type AnimatedIconName } from '../../src/extensions/custom-footer/animated-icon/types';
 import { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
+import { createComponent, harness, startSession } from './fixtures/footer-harness';
 
 function framesOf(icon: AnimatedIconName): AnimatedIconFrames {
   const frames = animatedIcons.get(icon);
@@ -295,6 +296,7 @@ test.each([
   ['dehumidifier', 130],
   ['megamind', 100],
   ['pearl', 100],
+  ['pmux-bot-type', 90],
 ] as const)('%s cycles on source delays and returns to frame zero on settle', (icon, delayMs) => {
   const { activity, scheduler, renderer, requestRender } = createRenderer(icon);
   const first = renderer.prefix(WIDE).escape;
@@ -531,7 +533,7 @@ test('native animation does not request renders while hidden', () => {
   expect(requestRender).not.toHaveBeenCalled();
 });
 
-test('runtime disable clears animation and deletes the image before restoring the default footer', async () => {
+function mockTimers() {
   const scheduler = createScheduler();
   const setTimeoutMock = spyOn(globalThis, 'setTimeout').mockImplementation(scheduler.setTimeout as typeof setTimeout);
   const clearTimeoutMock = spyOn(globalThis, 'clearTimeout').mockImplementation(scheduler.clearTimeout);
@@ -539,6 +541,91 @@ test('runtime disable clears animation and deletes the image before restoring th
     setTimeoutMock.mockRestore();
     clearTimeoutMock.mockRestore();
   });
+  return scheduler;
+}
+
+test('mounted icon command gates loads, ignores stale results and stops playback on off or session reset', async () => {
+  const scheduler = mockTimers();
+  const usage = new SubscriptionUsageCache();
+  spyOn(usage, 'ensureFresh').mockReturnValue(undefined);
+  const app = harness(usage);
+  const { component, renders, agentActivityState } = createComponent(startSession(app).getFactory()!);
+  cleanups.push(() => component.dispose());
+  const { icons, requests } = createControlledRegistry();
+  const get = spyOn(animatedIcons, 'get').mockImplementation(icons.get);
+  const load = spyOn(animatedIcons, 'load').mockImplementation(icons.load);
+  cleanups.push(() => {
+    get.mockRestore();
+    load.mockRestore();
+  });
+  const plain = component.render(80)[0];
+  app.emit('agent_start');
+  setCapabilities({ ...previousCapabilities, images: null });
+  await app.select('ruby');
+  expect(component.render(80)[0]).toBe(plain);
+  setCapabilities({ ...previousCapabilities, images: 'kitty' });
+  await app.select('coin');
+  component.render(3);
+  expect(requests).toHaveLength(0);
+  expect(component.render(80)[0]).toBe(plain);
+  await app.select('pmux-bot-type');
+  expect(component.render(80)[0]).toBe(plain);
+  expect(requests.map(r => r.name)).toEqual(['coin', 'pmux-bot-type']);
+  get.mockRestore();
+  const before = renders();
+  requests[0]!.resolve();
+  await requests[0]!.promise;
+  expect(renders()).toBe(before);
+  expect(scheduler.pending.size).toBe(0);
+  requests[1]!.resolve();
+  await requests[1]!.promise;
+  expect(renders()).toBe(before + 1);
+  const line = component.render(80)[0]!;
+  expect(line).toContain(framesOf('pmux-bot-type').frames[0]!);
+  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([90]);
+  await app.select('ruby');
+  expect(scheduler.pending.size).toBe(0);
+  const id = imageId(component.render(80)[0]!);
+  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([100]);
+  await app.select('off');
+  expect(agentActivityState.isWorking()).toBe(true);
+  expect(scheduler.pending.size).toBe(0);
+  expect(component.render(80)[0]?.replace(deleteKittyImage(id), '')).toBe(plain);
+  await app.select('coin');
+  component.render(80);
+  startSession(app);
+  expect(scheduler.pending.size).toBe(0);
+  component.render(80);
+  expect(component.render(80)[0]).toBe(plain);
+});
+
+test('mounted fullscreen command replays a discarded replacement until displayed', async () => {
+  useNativeTerminal();
+  const scheduler = mockTimers();
+  const app = harness();
+  let screen: string[] = [];
+  const { component, write } = createComponent(startSession(app).getFactory()!, {
+    mode: 'fullscreen',
+    getScreenLines: () => screen,
+  });
+  cleanups.push(() => component.dispose());
+  await app.select('ruby');
+  screen = component.render(80);
+  app.emit('agent_start');
+  await app.select('pmux-bot-type');
+  const discarded = component.render(80)[0]!;
+  expect(discarded).toContain('a=f');
+  expect(discarded).toContain('a=a,s=3');
+  screen = component.render(80);
+  expect(screen[0]).toBe(discarded);
+  expect(component.render(80)[0]).not.toContain('a=f');
+  expect(scheduler.pending.size).toBe(0);
+  component.dispose();
+  expect(write.mock.calls).toEqual([[deleteKittyImage(imageId(discarded))]]);
+});
+
+test('runtime disable clears animation and deletes the image before restoring the default footer', async () => {
+  const scheduler = mockTimers();
   const { footer, config, activity, iconState, requestRender, write, setFooter } = createFooter('ruby');
   activity.setWorking(true);
   const id = imageId(footer.render(80)[0]!);

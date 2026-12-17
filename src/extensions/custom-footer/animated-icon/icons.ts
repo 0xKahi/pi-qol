@@ -12,6 +12,7 @@ export const ANIMATED_ICON_LOADERS: AnimatedIconLoaders = {
   dehumidifier: async () => (await import('./frames/dehumidifier')).DEHUMIDIFIER_FRAMES,
   megamind: async () => (await import('./frames/megamind')).MEGAMIND_FRAMES,
   pearl: async () => (await import('./frames/pearl')).PEARL_FRAMES,
+  'pmux-bot-type': async () => (await import('./frames/pmux-bot-type')).PMUX_BOT_TYPE_FRAMES,
 };
 
 export type AnimatedIconRegistry = {
