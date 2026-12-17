@@ -31,10 +31,13 @@ export async function run(trace: () => string[], srcIndexUrl: string, agentDir: 
   record('after import');
 
   const handlers = new Map<string, Handler[]>();
+  let complete: ((prefix: string) => unknown) | undefined;
   const pi = {
     on: (name: string, handler: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler]),
     events: { on: () => () => {}, emit: () => {} },
-    registerCommand: () => {},
+    registerCommand: (name: string, command: { getArgumentCompletions?: (prefix: string) => unknown }) => {
+      if (name === 'pi-qol-footer-icon') complete = command.getArgumentCompletions;
+    },
     registerShortcut: () => {},
     registerFlag: () => {},
     registerTool: () => {},
@@ -106,6 +109,9 @@ export async function run(trace: () => string[], srcIndexUrl: string, agentDir: 
   writeConfig({ enabled: true });
   await startSession();
   const footer = mount();
+  if (!complete) throw new Error('Missing footer icon completion');
+  await complete('');
+  await complete('pmux');
   record('no icon configured', { icon: await renderIneligible(footer, 80) });
 
   // Icon configured but Kitty unsupported, then too narrow.

@@ -13,7 +13,17 @@ export class AnimatedIconState {
 
   /** Resolves the setting for a new session and notifies even if the selection stays the same. */
   resetSession(setting: AnimatedIconSetting | undefined): void {
-    this.icon = setting === 'random' ? this.pickRandomIcon() : setting;
+    this.update(setting, true);
+  }
+
+  select(setting: AnimatedIconSetting | undefined): void {
+    this.update(setting, false);
+  }
+
+  private update(setting: AnimatedIconSetting | undefined, force: boolean): void {
+    const icon = setting === 'random' ? this.pickRandomIcon() : setting;
+    if (!force && icon === this.icon) return;
+    this.icon = icon;
     for (const listener of this.listeners) listener();
   }
 

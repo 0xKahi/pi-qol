@@ -87,13 +87,14 @@ describe('custom-footer config schema', () => {
     'dehumidifier',
     'megamind',
     'pearl',
+    'pmux-bot-type',
     'random',
   ] as const)('accepts animatedIcon %s in full and partial configs', icon => {
     expect(ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer.display.animatedIcon).toBe(icon);
     expect(PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } }).custom_footer?.display?.animatedIcon).toBe(icon);
   });
 
-  test.each(['sapphire', '', 'RUBY', 1, true])('rejects invalid animatedIcon %p', icon => {
+  test.each(['off', 'sapphire', '', 'RUBY', 1, true])('rejects invalid animatedIcon %p', icon => {
     expect(() => ConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
     expect(() => PartialConfigSchema.parse({ custom_footer: { display: { animatedIcon: icon } } })).toThrow();
   });

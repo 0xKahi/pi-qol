@@ -32,10 +32,11 @@ describe('AnimatedIconState', () => {
       [0, 'ruby'],
       [0.17, 'emerald'],
       [0.34, 'diamond'],
-      [0.5, 'coin'],
-      [0.67, 'dehumidifier'],
+      [0.4, 'coin'],
+      [0.55, 'dehumidifier'],
       [0.72, 'megamind'],
-        [0.99, 'pearl'],
+      [0.8, 'pearl'],
+      [0.99, 'pmux-bot-type'],
     ] as const;
 
     for (const [index, [value, icon]] of cases.entries()) {
@@ -47,6 +48,27 @@ describe('AnimatedIconState', () => {
       expect(state.getIcon()).toBe(icon);
       expect(random).toHaveBeenCalledTimes(index + 1);
     }
+  });
+
+  test('live selections notify only on changes, while session resets always restore configuration', () => {
+    const random = mock(() => 0.99);
+    const state = new AnimatedIconState(random);
+    const changes: Array<AnimatedIconName | undefined> = [];
+    state.onChange(() => changes.push(state.getIcon()));
+
+    state.select('ruby');
+    state.select('ruby');
+    state.select('random');
+    state.select('random');
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(state.getIcon()).toBe('pmux-bot-type');
+    state.select(undefined);
+    state.select(undefined);
+    state.resetSession('ruby');
+    state.resetSession('ruby');
+    state.select('coin');
+    state.resetSession(undefined);
+    expect(changes).toEqual(['ruby', 'pmux-bot-type', undefined, 'ruby', 'ruby', 'coin', undefined]);
   });
 
   test('stops notifying an unsubscribed listener', () => {

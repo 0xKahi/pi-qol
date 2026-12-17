@@ -1,96 +1,58 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { deleteKittyImage, getCapabilities, setCapabilities } from '@earendil-works/pi-tui';
-import type { ConfigLoader } from '../../src/config-loader';
 import { SET_AGENT_NAME_EVENT_ID } from '../../src/constants';
-import { registerCustomFooter } from '../../src/extensions/custom-footer';
 import { animatedIcons } from '../../src/extensions/custom-footer/animated-icon/icons';
-import type { AnimatedIconSetting } from '../../src/extensions/custom-footer/animated-icon/types';
-import type { CustomFooterComponent } from '../../src/extensions/custom-footer/footer-component';
-import type { CustomFooterComponentDeps } from '../../src/extensions/custom-footer/types';
+import { ANIMATED_ICON_NAMES } from '../../src/extensions/custom-footer/animated-icon/types';
 import { SubscriptionUsageCache } from '../../src/libs/subscription-usage';
-import { DEFAULT_CUSTOM_FOOTER_CONFIG } from '../../src/schemas/custom-footer-config.schema';
-
-type Handler = (...args: any[]) => any;
-
-function harness(usageCache = new SubscriptionUsageCache()) {
-  const handlers = new Map<string, Handler[]>();
-  const eventHandlers = new Map<string, Handler>();
-  const pi = {
-    on: (name: string, handler: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler]),
-    events: { on: (name: string, handler: Handler) => eventHandlers.set(name, handler) },
-    getThinkingLevel: () => 'off',
-  } as unknown as ExtensionAPI;
-  let defaultAgentName = 'DEFAULT';
-  let animatedIcon: AnimatedIconSetting | undefined;
-  let enabled = true;
-  const config = {
-    isEnabled: () => enabled,
-    getCustomFooter: () => ({
-      ...DEFAULT_CUSTOM_FOOTER_CONFIG,
-      defaultAgentName,
-      display: { ...DEFAULT_CUSTOM_FOOTER_CONFIG.display, animatedIcon },
-    }),
-  } as unknown as ConfigLoader;
-  registerCustomFooter(pi, { config, usageCache });
-  return {
-    handlers,
-    eventHandlers,
-    setDefaultAgentName: (name: string) => (defaultAgentName = name),
-    setAnimatedIcon: (icon: AnimatedIconSetting | undefined) => (animatedIcon = icon),
-    setEnabled: (value: boolean) => (enabled = value),
-    emit: (name: string, ...args: any[]) => {
-      for (const handler of handlers.get(name) ?? []) handler({}, ...args);
-    },
-  };
-}
-
-function startSession(app: ReturnType<typeof harness>) {
-  let factory: ((...args: any[]) => CustomFooterComponent) | undefined;
-  const ctx = {
-    model: { id: 'model-id', provider: 'opencode-go', contextWindow: 128_000, reasoning: false },
-    sessionManager: { getCwd: () => '/repo/demo', getSessionName: () => undefined, getEntries: () => [] },
-    getContextUsage: () => undefined,
-    ui: { setFooter: (value: typeof factory) => (factory = value) },
-  };
-  app.handlers.get('session_start')?.[0]?.({}, ctx);
-  return { ctx, getFactory: () => factory };
-}
-
-function createComponent(factory: (...args: any[]) => CustomFooterComponent) {
-  let renders = 0;
-  let branchListener: (() => void) | undefined;
-  let branchUnsubscribed = false;
-  const write = mock((_data: string) => {});
-  const component = factory(
-    { requestRender: () => renders++, terminal: { write } },
-    { fg: (_color: string, text: string) => text },
-    {
-      getGitBranch: () => null,
-      getExtensionStatuses: () => new Map(),
-      getAvailableProviderCount: () => 1,
-      onBranchChange: (listener: () => void) => {
-        branchListener = listener;
-        return () => {
-          branchUnsubscribed = true;
-          branchListener = undefined;
-        };
-      },
-    },
-  );
-  const { agentActivityState, animatedIconState } = (component as unknown as { deps: CustomFooterComponentDeps }).deps;
-  return {
-    component,
-    write,
-    agentActivityState,
-    animatedIconState,
-    renders: () => renders,
-    branchListener: () => branchListener,
-    branchUnsubscribed: () => branchUnsubscribed,
-  };
-}
+import { createComponent, harness, startSession } from './fixtures/footer-harness';
 
 describe('custom footer registration', () => {
+  test('completes only matching arguments and reports disabled without loading frames', async () => {
+    const app = harness();
+    app.setEnabled(false);
+    const load = spyOn(animatedIcons, 'load');
+    try {
+      expect(startSession(app).getFactory()).toBeUndefined();
+      const choices = [...ANIMATED_ICON_NAMES, 'random', 'off'];
+      expect(await app.complete('')).toEqual(choices.map(value => ({ value, label: value })));
+      expect(await app.complete('pmux')).toEqual([{ value: 'pmux-bot-type', label: 'pmux-bot-type' }]);
+      expect(await app.complete('ruby ')).toEqual([]);
+      await app.select('pmux-bot-type');
+      expect(app.notify.mock.calls[0]?.[0]).toContain('disabled');
+      expect(load).not.toHaveBeenCalled();
+    } finally {
+      load.mockRestore();
+    }
+  });
+
+  test('accepts only one exact argument and never changes the configured default', async () => {
+    const app = harness();
+    app.setAnimatedIcon('diamond');
+    const { component, animatedIconState } = createComponent(startSession(app).getFactory()!);
+    try {
+      for (const name of ANIMATED_ICON_NAMES) {
+        await app.select(`  ${name}  `);
+        expect(animatedIconState.getIcon()).toBe(name);
+      }
+      await app.select('off');
+      expect(animatedIconState.getIcon()).toBeUndefined();
+      await app.select('random');
+      const selected = animatedIconState.getIcon();
+      expect(ANIMATED_ICON_NAMES).toContain(selected!);
+      expect(app.notify).not.toHaveBeenCalled();
+      for (const invalid of ['', '  ', 'pmux', 'RUBY', 'coin off', 'unknown']) {
+        app.notify.mockClear();
+        await app.select(invalid);
+        expect(app.notify.mock.calls[0]?.[0]).toContain('Usage: /pi-qol-footer-icon');
+        expect(animatedIconState.getIcon()).toBe(selected);
+      }
+      startSession(app);
+      expect(animatedIconState.getIcon()).toBe('diamond');
+    } finally {
+      component.dispose();
+    }
+  });
+
   test('tracks work until the agent settles or the session shuts down', () => {
     const app = harness();
     const mounted = createComponent(startSession(app).getFactory()!);
@@ -216,17 +178,8 @@ describe('custom footer registration', () => {
       const mounted = createComponent(startSession(app).getFactory()!);
       expect(mounted.animatedIconState.getIcon()).toBe('ruby');
 
-      // Every one of the six buckets, with the selection staying stable until the next session start.
-      const buckets = [
-        [0, 'ruby'],
-        [0.17, 'emerald'],
-        [0.34, 'diamond'],
-        [0.5, 'coin'],
-        [0.67, 'dehumidifier'],
-        [0.72, 'megamind'],
-        [0.99, 'pearl'],
-      ] as const;
-      for (const [value, icon] of buckets) {
+      for (const [index, icon] of ANIMATED_ICON_NAMES.entries()) {
+        const value = (index + 0.5) / ANIMATED_ICON_NAMES.length;
         roll = value;
         startSession(app);
         expect(mounted.animatedIconState.getIcon()).toBe(icon);

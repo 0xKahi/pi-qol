@@ -28,6 +28,7 @@ describe('animated icon frames', () => {
     expect((await load('coin')).delaysMs).toEqual([100, 100, 100, 100, 100, 100, 100]);
     expect((await load('dehumidifier')).delaysMs).toEqual(Array(16).fill(130));
     expect((await load('pearl')).delaysMs).toEqual(Array(8).fill(100));
+    expect((await load('pmux-bot-type')).delaysMs).toEqual(Array(12).fill(90));
   });
 
   test('pearl has 8 distinct 36x36 frames', async () => {
