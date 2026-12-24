@@ -18,6 +18,10 @@
  * the control sees Esc (`handleEscape`) and other keys (`handleInput`) first;
  * only unconsumed keys reach the scheme, then `control.fallbackAction`.
  * Open layers keep the path above; the control is not consulted.
+ *
+ * Mouse events go to the top layer or active tab untranslated. With
+ * `mouseRegions` they are instead targeted by the last rendered filter and
+ * content bounds; see `routeMouse`.
  */
 import type { KeybindingsManager, Theme } from '@earendil-works/pi-coding-agent';
 import {
@@ -41,6 +45,30 @@ export type ModalFrame = 'inline' | 'bordered' | 'none';
 /** Height policy: natural content height, or bounded to half the terminal. */
 export type ModalHeight = 'auto' | 'half';
 
+/** Optional dialog lines a compact layout can drop when rows run short. */
+type ChromePart = 'strip-gap' | 'filter-gap' | 'footer-gap' | 'strip' | 'title' | 'caption' | 'notices' | 'frame' | 'footer' | 'filter';
+
+interface CompactLayout {
+  visible: ReadonlySet<ChromePart>;
+  contentHeight: number;
+}
+
+/** Content rows worth more than blank lines and the strip of a single-tab dialog. */
+const ROOMY_CONTENT_ROWS = 8;
+/** Content rows worth more than the title and filter captions. */
+const USABLE_CONTENT_ROWS = 4;
+
+type MouseTarget = Pick<ModalLayer, 'handleMouse'>;
+
+/** Last rendered bounds of a mouse target, relative to the dialog. */
+interface MouseRegion {
+  target: MouseTarget;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface ModalDialogFilterOptions {
   /** Query seeded into the filter input and applied to tabs on open. */
   initialQuery?: string;
@@ -61,6 +89,14 @@ export interface ModalDialogOptions<TResult> {
   /** Additional footer hints, inserted before Esc. */
   extraHints?: Hint[] | (() => Hint[]);
   height?: ModalHeight;
+  /**
+   * Cap the whole rendered dialog at this fraction (0-1] of terminal rows.
+   * Short content is not padded. Takes precedence over `height`. When rows run
+   * short, optional lines and then framing are dropped before content.
+   */
+  maxHeight?: number;
+  /** Route mouse events by rendered filter and content bounds, with local coordinates. */
+  mouseRegions?: boolean;
   /** Optional title line rendered above the tab strip. */
   title?: string | (() => string);
   /** Warning-styled notice lines rendered below the tab strip. */
@@ -88,6 +124,11 @@ export class ModalDialog<TResult> implements Component, Focusable {
   private noticeGeneration = 0;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private extraHints: Hint[] | (() => Hint[]);
+  private regions: MouseRegion[] = [];
+  /** Target that handled the current press; it owns drags and the release. */
+  private gestureTarget: MouseTarget | undefined;
+  /** Target of the gesture just released; only an immediately following click consults it. */
+  private releasedTarget: MouseTarget | undefined;
 
   public constructor(
     private readonly tui: TUI,
@@ -170,6 +211,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearMouseTargets();
     clearTimeout(this.noticeTimer);
     this.noticeTimer = undefined;
     this.noticeGeneration++;
@@ -200,7 +242,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
   }
 
   public handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    return this.content().handleMouse?.(event);
+    return this.options.mouseRegions === true ? this.routeMouse(event) : this.content().handleMouse?.(event);
   }
 
   public handleInput(data: string): void {
@@ -262,17 +304,32 @@ export class ModalDialog<TResult> implements Component, Focusable {
 
   public render(width: number): string[] {
     const safeWidth = Math.max(3, width);
+    const compact = this.compactLayout();
+    const framed = this.frame !== 'none' && (compact?.visible.has('frame') ?? true);
+    const inset = framed && this.frame === 'bordered' ? 1 : 0;
+    const { lines, regions } = this.buildContentLines(safeWidth - inset * 2, compact?.contentHeight ?? this.contentHeight(), compact);
+    const rendered = compact !== undefined && !framed ? lines.map(line => padLine(line, safeWidth)) : this.renderFrame(lines, safeWidth);
+
+    // Regions are relative to the dialog and exclude the frame and clipped rows.
+    const border = framed ? 1 : 0;
+    const innerHeight = rendered.length - border * 2;
+    this.regions = regions
+      .map(region => ({ ...region, x: inset, y: region.y + border, height: Math.min(region.height, innerHeight - region.y) }))
+      .filter(region => region.height > 0);
+    return rendered;
+  }
+
+  private renderFrame(content: string[], safeWidth: number): string[] {
     if (this.frame === 'bordered') {
       const inner = safeWidth - 2;
-      const lines = this.buildContentLines(inner, this.contentHeight());
       const borderColor = (str: string) => this.theme.fg('border', str);
       const horizontal = '─'.repeat(inner);
       const side = borderColor('│');
-      return [borderColor(`╭${horizontal}╮`), ...lines.map(line => `${side}${padLine(line, inner)}${side}`), borderColor(`╰${horizontal}╯`)];
+      return [borderColor(`╭${horizontal}╮`), ...content.map(line => `${side}${padLine(line, inner)}${side}`), borderColor(`╰${horizontal}╯`)];
     }
 
     const rule = this.theme.fg('border', '─'.repeat(safeWidth));
-    const lines = [rule, ...this.buildContentLines(safeWidth, this.contentHeight()), rule];
+    const lines = [rule, ...content, rule];
     const budget = this.heightBudget();
     const fitted = budget === undefined ? lines : fitToTerminalHeight(lines, budget, rule);
     return this.frame === 'none' ? fitted.slice(1, -1) : fitted;
@@ -280,10 +337,54 @@ export class ModalDialog<TResult> implements Component, Focusable {
 
   // === Input routing internals ===
 
+  /**
+   * Target a mouse event by the last rendered regions. The target that handles
+   * a press owns the drag, release and click that follow, even outside its
+   * bounds. Events without a target are left to the host.
+   */
+  private routeMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (this.disposed) return undefined;
+    const hit = this.regions.find(({ x, y, width, height }) => event.x >= x && event.x < x + width && event.y >= y && event.y < y + height);
+    // Scrolling mid-drag must not end the gesture.
+    if (event.type === 'wheel') return hit && this.sendMouse(hit, event);
+    const owner = this.gestureTarget;
+    const released = this.releasedTarget;
+    this.releasedTarget = undefined;
+    let region = hit;
+    if (event.type === 'drag' || event.type === 'release') {
+      region = owner === undefined ? undefined : this.regions.find(({ target }) => target === owner);
+    }
+    if (event.type !== 'drag') this.gestureTarget = undefined;
+    // The host sends a click after the release, unless the pointer moved.
+    if (event.type === 'release') this.releasedTarget = owner;
+    if (event.type === 'click' && released !== undefined && hit?.target !== released) return undefined;
+    if (region === undefined) return undefined;
+
+    const result = this.sendMouse(region, event);
+    // Handling may have closed the dialog or changed layers.
+    if (event.type === 'press' && (result?.handled || result?.capture || result?.focus) && this.regions.includes(region)) {
+      this.gestureTarget = region.target;
+    }
+    return result;
+  }
+
+  /** Deliver an event in the region's local coordinates. */
+  private sendMouse({ target, x, y, width, height }: MouseRegion, event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    return target.handleMouse?.({ ...event, x: event.x - x, y: event.y - y, width, height });
+  }
+
+  /** Forget rendered targets until the next render, for example when layers change. */
+  private clearMouseTargets(): void {
+    this.regions = [];
+    this.gestureTarget = undefined;
+    this.releasedTarget = undefined;
+  }
+
   private switchTab(direction: -1 | 1): void {
     const count = this.options.tabs.length;
     this.activeTabIndex = (((this.activeTabIndex + direction) % count) + count) % count;
     this.scheme.reset();
+    this.clearMouseTargets();
     this.tui.requestRender();
   }
 
@@ -292,6 +393,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
     if (stack !== undefined && stack.length > 0) {
       stack.pop();
       this.scheme.reset();
+      this.clearMouseTargets();
       return;
     }
     this.options.onComplete(this.options.cancelValue);
@@ -302,6 +404,7 @@ export class ModalDialog<TResult> implements Component, Focusable {
     stack.push(layer);
     this.layerStacks.set(tab, stack);
     this.scheme.reset();
+    this.clearMouseTargets();
   }
 
   private topLayer(): ModalLayer | undefined {
@@ -324,9 +427,61 @@ export class ModalDialog<TResult> implements Component, Focusable {
 
   // === Rendering internals ===
 
+  /**
+   * Fit a `maxHeight` dialog by dropping optional lines, least useful first,
+   * until the content has enough rows. Undefined without `maxHeight`.
+   */
+  private compactLayout(): CompactLayout | undefined {
+    const fraction = this.options.maxHeight;
+    if (fraction === undefined) return undefined;
+    const rows = normalizeTerminalRows(this.tui.terminal.rows);
+    // Tolerate binary fractions: 50 * 0.58 is 28.999999999999996.
+    const cap = Math.floor(rows * fraction + 1e-9);
+    // Bordered dialogs are mounted with a one-cell overlay margin.
+    const budget = Math.max(1, this.frame === 'bordered' ? Math.min(cap, rows - 2) : cap);
+
+    const hasFilter = this.hasFilter();
+    const singleTab = this.options.tabs.length === 1;
+    const lineCounts: Record<ChromePart, number> = {
+      'strip-gap': 1,
+      'filter-gap': hasFilter ? 1 : 0,
+      'footer-gap': 1,
+      strip: 1,
+      title: this.titleText() === undefined ? 0 : 1,
+      caption: hasFilter ? (this.activeTab.filterCaption?.().length ?? 0) : 0,
+      notices: this.renderedNoticeCount(),
+      frame: this.frame === 'none' ? 0 : 2,
+      footer: 1,
+      filter: hasFilter ? 1 : 0,
+    };
+    // Each part is dropped if keeping it would leave fewer content rows than this.
+    const dropOrder: ReadonlyArray<readonly [part: ChromePart, contentRows: number]> = [
+      ['strip-gap', ROOMY_CONTENT_ROWS],
+      ['footer-gap', ROOMY_CONTENT_ROWS],
+      ['filter-gap', ROOMY_CONTENT_ROWS],
+      ...(singleTab ? [['strip', ROOMY_CONTENT_ROWS] as const] : []),
+      ['caption', USABLE_CONTENT_ROWS],
+      ['title', USABLE_CONTENT_ROWS],
+      ['notices', 1],
+      ...(singleTab ? [] : [['strip', 1] as const]),
+      ['frame', 1],
+      ['footer', 1],
+      ['filter', 1],
+    ];
+
+    const visible = new Set(dropOrder.map(([part]) => part));
+    let contentHeight = budget - Object.values(lineCounts).reduce((sum, count) => sum + count, 0);
+    for (const [part, contentRows] of dropOrder) {
+      if (contentHeight >= contentRows) continue;
+      visible.delete(part);
+      contentHeight += lineCounts[part];
+    }
+    return { visible, contentHeight };
+  }
+
   /** Total framed-line budget for bounded dialogs; undefined when natural. */
   private heightBudget(): number | undefined {
-    if (this.height !== 'half') return undefined;
+    if (this.height !== 'half' || this.options.maxHeight !== undefined) return undefined;
     return Math.max(3, Math.floor(normalizeTerminalRows(this.tui.terminal.rows) / 2));
   }
 
@@ -345,33 +500,58 @@ export class ModalDialog<TResult> implements Component, Focusable {
     return Math.max(1, budget - chrome);
   }
 
-  private buildContentLines(width: number, contentHeight: number | undefined): string[] {
+  /** Unframed dialog lines, plus the mouse regions within them. */
+  private buildContentLines(
+    width: number,
+    contentHeight: number | undefined,
+    compact: CompactLayout | undefined,
+  ): { lines: string[]; regions: Omit<MouseRegion, 'x'>[] } {
+    const shows = (part: ChromePart) => compact === undefined || compact.visible.has(part);
     const lines: string[] = [];
+    const regions: Omit<MouseRegion, 'x'>[] = [];
     const title = this.titleText();
-    if (title !== undefined) lines.push(singleLine(title, width));
+    if (title !== undefined && shows('title')) lines.push(singleLine(title, width));
 
-    const labels = this.options.tabs.map(tab => tab.label);
-    lines.push(renderTabStrip(this.theme, labels, this.activeTabIndex, width));
-    lines.push(...this.noticeLines(width));
+    if (shows('strip')) {
+      const labels = this.options.tabs.map(tab => tab.label);
+      lines.push(renderTabStrip(this.theme, labels, this.activeTabIndex, width));
+    }
+    if (shows('notices')) lines.push(...this.noticeLines(width));
 
-    lines.push('');
+    if (shows('strip-gap')) lines.push('');
     if (this.hasFilter()) {
-      for (const caption of this.activeTab.filterCaption?.() ?? []) {
-        lines.push(singleLine(caption, width));
+      if (shows('caption')) {
+        for (const caption of this.activeTab.filterCaption?.() ?? []) {
+          lines.push(singleLine(caption, width));
+        }
       }
-      lines.push(...(this.filterInput?.render(width) ?? this.control?.render(width) ?? []), '');
+      const filter = this.filterInput ?? this.control;
+      if (filter !== undefined && shows('filter')) {
+        const filterLines = filter.render(width);
+        // An open layer covers the filter for input purposes.
+        if (this.topLayer() === undefined) regions.push({ target: filter, y: lines.length, width, height: filterLines.length });
+        lines.push(...filterLines);
+      }
+      if (shows('filter-gap')) lines.push('');
     }
 
-    const content = this.content().render(width, contentHeight);
-    if (contentHeight !== undefined) {
+    const target = this.content();
+    let content = target.render(width, contentHeight);
+    if (compact !== undefined) {
+      content = content.slice(0, contentHeight);
+    } else if (contentHeight !== undefined) {
       while (content.length < contentHeight) content.push('');
       content.length = Math.min(content.length, contentHeight);
     }
-    lines.push(...content, '');
+    regions.push({ target, y: lines.length, width, height: content.length });
+    lines.push(...content);
+    if (shows('footer-gap')) lines.push('');
 
-    const footer = this.notice === undefined ? hintRow(this.theme, this.footerHints()) : this.theme.fg(this.notice.tone, this.notice.text);
-    lines.push(singleLine(footer, width));
-    return lines;
+    if (shows('footer')) {
+      const footer = this.notice === undefined ? hintRow(this.theme, this.footerHints()) : this.theme.fg(this.notice.tone, this.notice.text);
+      lines.push(singleLine(footer, width));
+    }
+    return { lines, regions };
   }
 
   private titleText(): string | undefined {

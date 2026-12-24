@@ -1,14 +1,6 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
-import { sliceByColumn, truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
-import {
-  type Hint,
-  ListNavigator,
-  type ModalLayer,
-  type ModalTab,
-  type ModalTabContext,
-  type NavigationAction,
-  normalizeTerminalRows,
-} from '../../libs/modal';
+import { sliceByColumn, type TuiMouseEvent, type TuiMouseEventResult, truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
+import { type Hint, ListNavigator, type ModalLayer, type ModalTab, type ModalTabContext, type NavigationAction } from '../../libs/modal';
 import type { TreeSnapshot } from './tree-dialog';
 import {
   type FilterMode,
@@ -26,7 +18,6 @@ import {
 export interface TreeTabOptions {
   initialFilter: FilterMode;
   snapshot?: TreeSnapshot;
-  terminalRows(): number;
   onConfirm(entryId: string): void;
 }
 
@@ -40,6 +31,15 @@ export class TreeTab implements ModalTab {
   private selectedId: string | null;
   private showLabelTimestamps = false;
   private context?: ModalTabContext;
+  /** Entry rows that fit in the last render; also the page size. */
+  private capacity = 1;
+  private windowStart = 0;
+  /** Pointer selection holds the window still; keyboard navigation recenters it. */
+  private holdWindow = false;
+  /** Entry ids of the last rendered rows, indexed by local y. */
+  private renderedIds: readonly string[] = [];
+  private pressedId?: string;
+  private clickedId?: string;
 
   constructor(
     private readonly theme: Theme,
@@ -100,7 +100,7 @@ export class TreeTab implements ModalTab {
       this.refresh();
     } else {
       this.navigation.moveTo(findBranchSegmentStart(this.rows, this.navigation.selected, direction));
-      this.selectedId = this.selectedRow?.id ?? this.selectedId;
+      this.syncSelection(false);
     }
   }
 
@@ -114,10 +114,51 @@ export class TreeTab implements ModalTab {
     this.navigation.setRowCount(this.rows.length);
     this.navigation.moveTo(selection.index);
     this.selectedId = selection.selectedId;
+    this.holdWindow = false;
   }
 
-  private listHeight(): number {
-    return Math.max(5, Math.floor(normalizeTerminalRows(this.options.terminalRows()) / 2));
+  /** Record the navigator's row as the selection after moving it. */
+  private syncSelection(holdWindow: boolean): void {
+    this.selectedId = this.selectedRow?.id ?? this.selectedId;
+    this.holdWindow = holdWindow;
+  }
+
+  private selectWithPointer(index: number): void {
+    this.navigation.moveTo(index);
+    this.syncSelection(true);
+  }
+
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    const hitId = this.renderedIds[event.y];
+    if (event.type === 'wheel') {
+      if (hitId === undefined || !event.wheelDelta) return undefined;
+      this.selectWithPointer(this.navigation.selected + event.wheelDelta);
+      return { handled: true, render: true };
+    }
+    if (event.button !== 'left') return undefined;
+    if (event.type === 'press') {
+      // Claim the press: Pi's screen selection only reports double-clicks at the start of a word.
+      this.pressedId = hitId;
+      return hitId === undefined ? undefined : { handled: true, render: false };
+    }
+    if (event.type !== 'click') return undefined;
+
+    const pressedId = this.pressedId;
+    const clickedId = this.clickedId;
+    this.pressedId = undefined;
+    this.clickedId = undefined;
+    if (hitId === undefined) return undefined;
+    const index = this.rows.findIndex(row => row.id === hitId);
+    // Rows changed since the press or the last render: the user aimed at another entry.
+    if (index < 0 || (pressedId !== undefined && pressedId !== hitId)) return { handled: true };
+
+    this.selectWithPointer(index);
+    if (event.clickCount === 2 && clickedId === hitId) {
+      this.options.onConfirm(hitId);
+      return { handled: true }; // Claiming focus here would refocus the closed dialog.
+    }
+    this.clickedId = hitId;
+    return { handled: true, focus: true };
   }
 
   handleInput(): void {}
@@ -132,10 +173,10 @@ export class TreeTab implements ModalTab {
         break;
       // Native pages clamp at the ends; only single steps wrap (tree-selector.js:860-866).
       case 'page-forward':
-        this.navigation.moveTo(this.navigation.selected + this.listHeight());
+        this.navigation.moveTo(this.navigation.selected + this.capacity);
         break;
       case 'page-back':
-        this.navigation.moveTo(this.navigation.selected - this.listHeight());
+        this.navigation.moveTo(this.navigation.selected - this.capacity);
         break;
       case 'first':
         this.navigation.moveTo(0);
@@ -149,24 +190,31 @@ export class TreeTab implements ModalTab {
       default:
         return;
     }
-    this.selectedId = this.selectedRow?.id ?? this.selectedId;
+    this.syncSelection(false);
   }
 
   hints(): Hint[] {
     return [];
   }
 
-  render(width: number): string[] {
+  /** Render up to `height` lines (all rows when undefined). The status line goes first when space is tight. */
+  render(width: number, height?: number): string[] {
+    this.renderedIds = [];
     if (width <= 0) return [];
-    const count = this.listHeight();
-    const selected = this.navigation.selected;
-    const status = `  (${this.rows.length ? selected + 1 : 0}/${this.rows.length})${this.filter === 'default' ? '' : ` [${this.filter}]`}${this.showLabelTimestamps ? ' [+label time]' : ''}`;
-    const footer = fitTreeLine(this.theme.fg('muted', status), width);
-    if (this.rows.length === 0) return [fitTreeLine(this.theme.fg('muted', '  No entries found'), width), footer];
+    const { selected } = this.navigation;
+    const showStatus = height === undefined || height > 1;
+    const count = height === undefined ? Math.max(1, this.rows.length) : Math.max(1, height - (showStatus ? 1 : 0));
+    this.capacity = count;
 
-    const start = Math.max(0, Math.min(selected - Math.floor(count / 2), this.rows.length - count));
-    const rows = this.rows.slice(start, start + count);
-    return [...renderTreeRows(this.theme, rows, width, selected - start, this.showLabelTimestamps ? new Date() : undefined), footer];
+    const status = `  (${this.rows.length ? selected + 1 : 0}/${this.rows.length})${this.filter === 'default' ? '' : ` [${this.filter}]`}${this.showLabelTimestamps ? ' [+label time]' : ''}`;
+    const footer = showStatus ? [fitTreeLine(this.theme.fg('muted', status), width)] : [];
+    if (this.rows.length === 0) return [fitTreeLine(this.theme.fg('muted', '  No entries found'), width), ...footer];
+
+    const start = this.holdWindow ? Math.min(selected, Math.max(this.windowStart, selected - count + 1)) : selected - Math.floor(count / 2);
+    this.windowStart = Math.max(0, Math.min(start, this.rows.length - count));
+    const rows = this.rows.slice(this.windowStart, this.windowStart + count);
+    this.renderedIds = rows.map(row => row.id);
+    return [...renderTreeRows(this.theme, rows, width, selected - this.windowStart, this.showLabelTimestamps ? new Date() : undefined), ...footer];
   }
 }
 

@@ -16,26 +16,34 @@ function user(id: string, children: SessionTreeNode[] = [], content = id): Sessi
   return { entry: { type: 'message', message: { role: 'user', content, timestamp: 0 }, id, parentId: null, timestamp: '' }, children };
 }
 
+/** A linear session row-0 → row-(count-1). */
+function chain(count: number): SessionTreeNode {
+  let root = user(`row-${count - 1}`);
+  for (let i = count - 2; i >= 0; i--) root = user(`row-${i}`, [root]);
+  return root;
+}
+
 describe('TreeTab', () => {
-  test.each([
-    [8, 5],
-    [19, 9],
-    [34, 17],
-  ])('resizes its row window at %i terminal rows', (terminalRows, expected) => {
-    let root = user('row-19');
-    for (let i = 18; i >= 0; i--) root = user(`row-${i}`, [root]);
-    const tab = new TreeTab(theme, buildTreeModel([root], 'row-19'), {
-      initialFilter: 'default',
-      terminalRows: () => terminalRows,
-      onConfirm() {},
-    });
+  test.each([1, 2, 5, 17])('fits its rows and status line in %i lines', height => {
+    const tab = new TreeTab(theme, buildTreeModel([chain(20)], 'row-19'), { initialFilter: 'default', onConfirm() {} });
     for (const width of [5, 26, 100]) {
-      const lines = tab.render(width);
-      expect(lines).toHaveLength(expected + 1);
+      const lines = tab.render(width, height);
+      expect(lines).toHaveLength(height);
       expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
       expect(lines.filter(line => line.startsWith('{›'))).toHaveLength(1);
     }
-    expect(tab.render(100).at(-2)).toContain('row-19');
+    expect(tab.render(100, height).at(height === 1 ? 0 : -2)).toContain('row-19');
+    expect(tab.render(100, height).some(line => line.includes('(20/20)'))).toBe(height > 1);
+    tab.applyFilter('nothing');
+    expect(tab.render(100, height)[0]).toContain('No entries found');
+    expect(tab.render(100, height)).toHaveLength(Math.min(height, 2));
+  });
+
+  test('renders every row without a height and does not pad short lists', () => {
+    const tab = new TreeTab(theme, buildTreeModel([chain(20)], 'row-19'), { initialFilter: 'default', onConfirm() {} });
+    expect(tab.render(80)).toHaveLength(21);
+    tab.applyFilter('row-7');
+    expect(tab.render(80, 10)).toHaveLength(2);
   });
 
   test('highlights the active leaf with connectors and a label, and toggles its timestamp', () => {
@@ -45,7 +53,6 @@ describe('TreeTab', () => {
     const root = user('root', [user('alt'), active]);
     const tab = new TreeTab(theme, buildTreeModel([root], 'active'), {
       initialFilter: 'default',
-      terminalRows: () => 20,
       onConfirm() {},
     });
     expect(tab.render(62)).toEqual(['  • user: root', '{› ├─ • [target] user: selected content}', '  └─ user: alt', '  (2/3)']);
@@ -57,22 +64,20 @@ describe('TreeTab', () => {
   test('pans deeply nested bodies at narrow widths while keeping the selection gutter', () => {
     let root = user('leaf', [], 'readable content');
     for (let i = 0; i < 8; i++) root = user(`fork-${i}`, [user(`other-${i}`), root]);
-    const tab = new TreeTab(theme, buildTreeModel([root], 'leaf'), { initialFilter: 'default', terminalRows: () => 30, onConfirm() {} });
+    const tab = new TreeTab(theme, buildTreeModel([root], 'leaf'), { initialFilter: 'default', onConfirm() {} });
     const selected = tab.render(22).find(line => line.startsWith('{›'));
     expect(selected).toContain('user:');
     expect(visibleWidth(selected ?? '')).toBeLessThanOrEqual(22);
   });
 
   test('wraps steps, clamps pages and retains selection across an empty query result', () => {
-    let root = user('row-11');
-    for (let i = 10; i >= 0; i--) root = user(`row-${i}`, [root]);
     const confirmed: string[] = [];
-    const tab = new TreeTab(theme, buildTreeModel([root], 'row-11'), {
+    const tab = new TreeTab(theme, buildTreeModel([chain(12)], 'row-11'), {
       initialFilter: 'default',
-      terminalRows: () => 10,
       onConfirm: id => confirmed.push(id),
     });
     const selected = () => tab.snapshot().selectedId;
+    tab.render(45, 6); // Five entries and the status line.
     expect(selected()).toBe('row-11');
     tab.handleNavigation('step-forward');
     expect(selected()).toBe('row-0');

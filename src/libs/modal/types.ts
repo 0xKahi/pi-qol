@@ -56,7 +56,9 @@ export interface ModalTabContext {
  * the help footer; a tab owns only its content.
  *
  * `render` receives the content width and, for height-bounded dialogs, the
- * exact content height to fill; unbounded dialogs pass `undefined`.
+ * exact content height to fill. Compact dialogs (`maxHeight`) pass the most
+ * lines available, and shorter output is not padded. Unbounded dialogs pass
+ * `undefined`.
  */
 export interface ModalTab {
   /** Tab-strip label, re-read on every render so counts can update live. */
@@ -93,6 +95,8 @@ export interface ModalFilterControl {
   focused: boolean;
   /** Return false when the key was not used. */
   handleInput(data: string): boolean;
+  /** Mouse events local to the rendered control; used by dialogs with `mouseRegions`. */
+  handleMouse?(event: TuiMouseEvent): TuiMouseEventResult | undefined;
   /** Return false when Esc was not used. */
   handleEscape(): boolean;
   getValue(): string;

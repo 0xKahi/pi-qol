@@ -40,7 +40,6 @@ function mount(layout: ActionMenuOptions['layout'], entryId = 'target') {
   const result = openActionMenu(ctx, { layout, title, entryId, options });
   const tree = new TreeTab(menuTheme, buildTreeModel(sessionManager.getTree(), sessionManager.getLeafId()), {
     initialFilter: 'all',
-    terminalRows: () => 24,
     onConfirm() {},
   });
   return {

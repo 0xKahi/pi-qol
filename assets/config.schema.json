@@ -348,7 +348,8 @@
     "better_session_tree": {
       "default": {
         "enabled": false,
-        "layout": "inline"
+        "layout": "inline",
+        "maxHeight": 0.4
       },
       "type": "object",
       "properties": {
@@ -363,6 +364,12 @@
             "inline",
             "overlay"
           ]
+        },
+        "maxHeight": {
+          "default": 0.4,
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
         }
       }
     },

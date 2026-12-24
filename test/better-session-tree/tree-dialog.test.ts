@@ -41,7 +41,11 @@ function fixture() {
   return { sessionManager, root, leaf, setLabel };
 }
 
-function mount(session: ReturnType<typeof fixture>, options: OpenTreeDialogOptions, opener: typeof openTreeDialog = openTreeDialog) {
+function mount(
+  session: ReturnType<typeof fixture>,
+  options: Omit<OpenTreeDialogOptions, 'maxHeight'>,
+  opener: typeof openTreeDialog = openTreeDialog,
+) {
   const base = fakeTui();
   let focused: Mounted | undefined;
   let overlay: Mounted | undefined;
@@ -88,7 +92,7 @@ function mount(session: ReturnType<typeof fixture>, options: OpenTreeDialogOptio
   };
   const ctx = { cwd: env.cwd, sessionManager: session.sessionManager, ui } as unknown as ExtensionContext;
   const pi = { setLabel: session.setLabel } as unknown as ExtensionAPI;
-  const result = opener(pi, ctx, options);
+  const result = opener(pi, ctx, { maxHeight: 0.4, ...options });
   disposeCurrent = () => dialog?.dispose?.();
   return {
     dialog,
@@ -249,13 +253,15 @@ test('saves and clears a prefilled label, rebuilds the rows, and copies raw text
   tree.send('L', '\x01', '\x0b', KEY.enter);
   expect(session.setLabel).toHaveBeenLastCalledWith(session.root, undefined);
   expect(tree.text()).not.toContain('[after]');
-  tree.send('i', ctrlX);
+  tree.send(ctrlX, 'i', ctrlX, KEY.esc);
+  expect(clipboard).not.toHaveBeenCalled();
+  tree.send('y');
   await Promise.resolve();
-  expect(clipboard).toHaveBeenCalledWith('bug root\nraw text');
+  expect(clipboard.mock.calls).toEqual([['bug root\nraw text']]);
   expect(tree.text()).toContain('Copied to clipboard');
-  expect(tree.text()).toContain('I bug');
+  expect(tree.text()).toContain('N bug');
   expect(tree.results).toEqual([]);
-  tree.send(KEY.esc, KEY.esc);
+  tree.send(KEY.esc);
   expect(await tree.result).toBeUndefined();
 });
 
@@ -274,4 +280,55 @@ test.each(['confirm', 'dismiss', 'host'])('disposes dialog resources on %s', asy
   } finally {
     dispose.mockRestore();
   }
+});
+
+test.each(['inline', 'overlay'] as const)('caps the whole dialog, pages by visible entries and follows resizes (%s)', layout => {
+  const session = fixture();
+  for (let i = 0; i < 60; i++) session.sessionManager.appendMessage({ role: 'user', content: `message ${i}`, timestamp: 0 });
+  const tree = mount(session, { layout, initialFilter: 'default' });
+  const lines = () => tree.text().split('\n');
+  const entries = () => lines().filter(line => line.includes('user:') || line.includes('[model:'));
+  const position = () => Number(/\((\d+)\//.exec(tree.text())?.[1]);
+
+  tree.tui.terminal.rows = 40;
+  expect(lines()).toHaveLength(16);
+  expect(tree.text()).toMatch(/›.*message 59/);
+  const before = position();
+  const page = entries().length;
+  tree.send('\x15');
+  expect(before - position()).toBe(page);
+
+  for (const [rows, max] of [
+    [30, 12],
+    [24, 9],
+    [10, 4],
+    [5, 2],
+    [2, 1],
+    [40, 16],
+  ] as const) {
+    tree.tui.terminal.rows = rows;
+    expect(lines().length).toBeLessThanOrEqual(max);
+    expect(entries().filter(line => line.includes('›'))).toHaveLength(1);
+  }
+
+  tree.send('i', 'message 42');
+  expect(entries()).toHaveLength(1);
+  expect(lines().length).toBeLessThan(16);
+  tree.send('zzz');
+  tree.tui.terminal.rows = 2;
+  expect(tree.text()).toContain('No entries found');
+  tree.tui.terminal.rows = 40;
+  expect(tree.text()).toContain('No entries found');
+  tree.send(KEY.esc, 'L');
+  expect(tree.text()).not.toContain('Label (empty');
+});
+
+test('keeps the label input visible when only one line fits', () => {
+  const session = fixture();
+  session.sessionManager.appendLabelChange(session.leaf, 'keep me');
+  const tree = mount(session, { layout: 'inline', initialFilter: 'default' });
+  tree.tui.terminal.rows = 2;
+  tree.send('L');
+  expect(tree.text().split('\n')).toHaveLength(1);
+  expect(tree.text()).toContain('keep me');
 });

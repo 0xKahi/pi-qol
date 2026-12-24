@@ -38,7 +38,8 @@ export function registerBetterSessionTree(pi: ExtensionAPI, configLoader: Config
           ctx.ui.notify('No entries in session', 'info');
           return;
         }
-        await runBetterSessionTree({ pi, ctx, layout: configLoader.getBetterSessionTreeConfig().layout });
+        const { layout, maxHeight } = configLoader.getBetterSessionTreeConfig();
+        await runBetterSessionTree({ pi, ctx, layout, maxHeight });
       },
     });
 

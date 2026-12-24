@@ -49,8 +49,11 @@ export class LabelEditor implements ModalLayer {
     else this.input.handleInput(data);
   }
 
-  render(width: number): string[] {
-    return [singleLine(this.theme.fg('muted', 'Label (empty to remove):'), width), ...this.input.render(width)];
+  render(width: number, height?: number): string[] {
+    const input = this.input.render(width);
+    // Keep the editable line when there is no room for the prompt.
+    if (height !== undefined && height <= input.length) return input;
+    return [singleLine(this.theme.fg('muted', 'Label (empty to remove):'), width), ...input];
   }
 
   invalidate(): void {
