@@ -21,6 +21,8 @@ export interface BetterSessionTreeDeps {
   pi: ExtensionAPI;
   ctx: ExtensionCommandContext;
   layout: ModalLayout;
+  /** Tree dialog cap as a fraction of terminal rows. */
+  maxHeight: number;
   openTree?: typeof openTreeDialog;
   selectAction?: typeof openActionMenu;
   jump?: Pick<typeof transcriptJump, 'canJump' | 'scrollTo'>;
@@ -40,6 +42,7 @@ export async function runBetterSessionTree({
   pi,
   ctx,
   layout,
+  maxHeight,
   openTree,
   selectAction = async (ctx, options) => (await import('./action-menu')).openActionMenu(ctx, options),
   jump = transcriptJump,
@@ -50,7 +53,7 @@ export async function runBetterSessionTree({
     const open = openTree ?? (await import('./tree-dialog')).openTreeDialog;
     while (true) {
       const { skipPrompt, initialFilter } = readSettings(ctx.cwd);
-      const selection = await open(pi, ctx, { layout, initialFilter, ...(snapshot ? { snapshot } : {}) });
+      const selection = await open(pi, ctx, { layout, maxHeight, initialFilter, ...(snapshot ? { snapshot } : {}) });
       if (!selection) return;
       const { entryId, tui } = selection;
       snapshot = selection.snapshot;

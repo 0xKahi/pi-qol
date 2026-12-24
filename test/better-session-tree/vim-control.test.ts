@@ -75,7 +75,7 @@ function open(query = '') {
     send: (...keys: string[]) => {
       for (const key of keys) modal.handleInput(key);
     },
-    text: () => stripVTControlCharacters(modal.render(160).join('\n')),
+    text: () => stripVTControlCharacters(modal.render(260).join('\n')),
   };
 }
 
@@ -111,12 +111,38 @@ test('Insert Ctrl+Left moves the caret, not the fold; Normal-only keys act after
 
 test('the reserved chords and arrows act in both modes', () => {
   const { send, actions, control, results } = open('text');
-  const keys = ['\n', '\x0b', KEY.down, KEY.up, ctrlX];
+  const keys = ['\n', '\x0b', KEY.down, KEY.up];
   send(...keys, 'i', ...keys);
-  const expected = ['step-forward', 'step-back', 'step-forward', 'step-back', 'copy'];
+  const expected = ['step-forward', 'step-back', 'step-forward', 'step-back'];
   expect(actions).toEqual([...expected, ...expected]);
   expect(control.getValue()).toBe('text');
   expect(results).toEqual([]);
+});
+
+test.each(['y', '\x1b[121u'])('Normal %j copies the entry once without changing the query', key => {
+  const { send, actions, control, results } = open('one two');
+  send(key);
+  expect(actions).toEqual(['copy']);
+  expect(control.getValue()).toBe('one two');
+  expect(control.handleEscape()).toBe(false); // Nothing is pending.
+  expect(results).toEqual([]);
+});
+
+test('Ctrl+X copies nothing in Normal or Insert', () => {
+  const { send, actions, control } = open('text');
+  send(ctrlX, 'i', ctrlX);
+  expect(actions).toEqual([]);
+  expect(control.getValue()).toBe('text');
+});
+
+test('Insert y, fy and a Visual yank belong to the query', () => {
+  const { send, actions, control } = open('');
+  send('i', 'say hey', KEY.esc, '0', 'f', 'y', 'x');
+  expect(control.getValue()).toBe('sa hey');
+  send('0', 'v', 'l', 'y');
+  send('$', 'p');
+  expect(control.getValue()).toBe('sa heysa');
+  expect(actions).toEqual([]);
 });
 
 test('Kitty-encoded Ctrl+J/K navigate in Insert without intercepting Enter', () => {
@@ -248,11 +274,13 @@ test('native filter chords do not act as filters (Ctrl+U is page back)', () => {
 
 test('hints change with mode and leaving Insert keeps the query', () => {
   const { send, text, control, results } = open();
-  for (const hint of ['j/k Navigate', 'gg/G Top/Bottom', 'i or / Insert', '␣j Jump', '␣of Filters', 'Esc Close', 'q Quit']) expect(text()).toContain(hint);
+  for (const hint of ['j/k Navigate', 'gg/G Top/Bottom', 'i or / Insert', '␣j Jump', '␣of Filters', 'Esc Close', 'q Quit', 'y Copy'])
+    expect(text()).toContain(hint);
   expect(text()).not.toContain('Ctrl+F');
+  expect(text()).not.toContain('Ctrl+X');
   send('i', 'z');
   for (const hint of ['Ctrl+J/Ctrl+K Navigate', 'Esc Normal']) expect(text()).toContain(hint);
-  for (const hint of ['Ctrl+F', 'gg/G Top/Bottom', '␣j Jump', '␣of Filters', 'Shift+L Label']) expect(text()).not.toContain(hint);
+  for (const hint of ['Ctrl+F', 'Ctrl+X', 'Copy', 'gg/G Top/Bottom', '␣j Jump', '␣of Filters', 'Shift+L Label']) expect(text()).not.toContain(hint);
   send(KEY.esc);
   expect(results).toEqual([]);
   expect(control.getValue()).toBe('z');

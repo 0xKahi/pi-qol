@@ -1,5 +1,5 @@
 import { copyToClipboard, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { matchesKey, type TUI } from '@earendil-works/pi-tui';
+import { matchesKey, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from '@earendil-works/pi-tui';
 import { ModalDialog, type ModalLayout, PiKeybindingsScheme, presentModal } from '../../libs/modal';
 import { FilterPicker } from './filter-picker';
 import { LabelEditor } from './label-editor';
@@ -23,6 +23,8 @@ export interface TreeDialogSelection {
 
 export interface OpenTreeDialogOptions {
   layout: ModalLayout;
+  /** Whole-dialog cap as a fraction of terminal rows. */
+  maxHeight: number;
   initialFilter: FilterMode;
   snapshot?: TreeSnapshot;
 }
@@ -32,7 +34,7 @@ type Result = TreeDialogSelection | undefined;
 
 /** Injectable variant for tests and hosts with their own clipboard or transcript jump service. */
 export function createTreeDialogOpener(clipboard: Clipboard, jump: Pick<typeof transcriptJump, 'scrollTo'> = transcriptJump): typeof openTreeDialog {
-  return (pi, ctx, { layout, initialFilter, snapshot }) =>
+  return (pi, ctx, { layout, maxHeight, initialFilter, snapshot }) =>
     presentModal<Result>(ctx.ui, layout, (tui, theme, keybindings, done, frame) => {
       const readModel = () =>
         buildTreeModel(ctx.sessionManager.getTree(), ctx.sessionManager.getLeafId(), {
@@ -45,7 +47,6 @@ export function createTreeDialogOpener(clipboard: Clipboard, jump: Pick<typeof t
       const tab = new TreeTab(theme, readModel(), {
         initialFilter,
         snapshot,
-        terminalRows: () => tui.terminal.rows,
         onConfirm: entryId => dialog.complete({ entryId, snapshot: tab.snapshot(), tui }),
       });
 
@@ -151,6 +152,13 @@ export function createTreeDialogOpener(clipboard: Clipboard, jump: Pick<typeof t
           }
         }
 
+        override handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+          // The tree stays visible around the picker but must not act or take focus.
+          // Let an earlier drag finish.
+          if (pickerHandle && event.type !== 'drag' && event.type !== 'release') return undefined;
+          return super.handleMouse(event);
+        }
+
         override dispose(): void {
           if (disposed) return;
           disposed = true;
@@ -162,8 +170,9 @@ export function createTreeDialogOpener(clipboard: Clipboard, jump: Pick<typeof t
       })(tui, theme, keybindings, {
         tabs: [tab],
         title: 'Better Session Tree',
-        // Bound the list itself, not the shell chrome.
         frame,
+        maxHeight,
+        mouseRegions: true,
         filter: { control },
         navigation: {
           consume: data => {

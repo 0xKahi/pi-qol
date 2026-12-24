@@ -1,13 +1,22 @@
 import { expect, mock, test } from 'bun:test';
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, SessionStartEvent } from '@earendil-works/pi-coding-agent';
+import {
+  type ExtensionAPI,
+  type ExtensionCommandContext,
+  type ExtensionContext,
+  SessionManager,
+  type SessionStartEvent,
+  type Theme,
+} from '@earendil-works/pi-coding-agent';
+import type { TUI } from '@earendil-works/pi-tui';
 import type { ConfigLoader } from '../../src/config-loader';
 import { registerBetterSessionTree } from '../../src/extensions/better-session-tree';
 import type { ModalLayout } from '../../src/libs/modal';
+import { fakeTui, realKeybindings, theme } from '../model-select/support';
 
 const COMMAND = 'better-session-tree';
 const VIM_EVENT = 'pi.vimKeys.event:pi-qol.better_session_tree';
 
-function harness(enabled = true, layout: ModalLayout = 'inline') {
+function harness(enabled = true, layout: ModalLayout = 'inline', maxHeight = 0.4) {
   const sessionStarts: ((event: SessionStartEvent, ctx: ExtensionContext) => void)[] = [];
   const commands = new Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>();
   const events = new Map<string, () => void>();
@@ -24,7 +33,7 @@ function harness(enabled = true, layout: ModalLayout = 'inline') {
   } as unknown as ExtensionAPI;
   const config = {
     isEnabled: (key: string) => key === 'better_session_tree' && enabled,
-    getBetterSessionTreeConfig: () => ({ enabled, layout }),
+    getBetterSessionTreeConfig: () => ({ enabled, layout, maxHeight }),
   } as unknown as ConfigLoader;
   registerBetterSessionTree(pi, config);
   return {
@@ -116,6 +125,21 @@ test.each([
   expect(custom).toHaveBeenCalledTimes(1);
   expect(custom).toHaveBeenCalledWith(expect.any(Function), options);
   expect(notify).not.toHaveBeenCalled();
+});
+
+test('applies the configured maxHeight to the mounted tree', async () => {
+  const app = harness(true, 'inline', 0.2);
+  const { ctx, custom } = context();
+  const sessionManager = SessionManager.inMemory(process.cwd());
+  for (let i = 0; i < 40; i++) sessionManager.appendMessage({ role: 'user', content: `message ${i}`, timestamp: 0 });
+  Object.assign(ctx, { sessionManager });
+  app.start(ctx);
+  await app.command('', ctx);
+  const factory = custom.mock.calls[0]?.[0];
+  const tui = Object.assign(fakeTui(), { terminal: { rows: 50, columns: 80, write() {} } }) as unknown as TUI;
+  const dialog = await factory?.(tui, { ...theme, italic: (text: string) => text } as Theme, realKeybindings(), () => {});
+  expect(dialog?.render(80)).toHaveLength(10);
+  dialog?.dispose?.();
 });
 
 test('Vim dispatches the command before it has been invoked manually', () => {

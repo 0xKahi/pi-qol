@@ -83,6 +83,24 @@ Enable `better_session_tree.enabled` (off by default), then run
 set `better_session_tree.layout` to `overlay` for a centered overlay. Pi's
 built-in `/tree` is unchanged.
 
+```json
+{
+  "better_session_tree": {
+    "enabled": true,
+    "layout": "inline",
+    "maxHeight": 0.4
+  }
+}
+```
+
+`maxHeight` caps the whole dialog, including its frame, search, status and
+hints, at a fraction of the terminal's rows, rounded down. The default `0.4`
+allows 16 rows in a 40-row terminal. Short lists use less, and the cap follows
+terminal resizes. When rows run short, the dialog drops blank lines, the tab
+label and the title, then the frame, hints and search. The selected entry, or
+the empty message, always stays visible. If search or hints are missing in a
+small terminal, raise `maxHeight`.
+
 The **Better Session Tree** dialog opens on the current leaf, with the active
 branch first and marked with `•`. Search uses a single-line Mini Vim input and matches every
 whitespace-separated token, case-insensitively and in any order. The input
@@ -104,14 +122,14 @@ add this to its config, replacing `<key>` with the desired key or sequence:
 | Mode | Key | Action |
 | --- | --- | --- |
 | Both | `↑` / `↓`, `Ctrl+K` / `Ctrl+J` | Move selection up/down; wraps. |
-| Both | `Ctrl+U` / `Ctrl+D` | Page the tree up/down; wraps. |
+| Both | `Ctrl+U` / `Ctrl+D` | Page the tree up/down by the visible entries; stops at the ends. |
 | Both | `PgUp` / `PgDn` | Page the tree up/down; in inline fullscreen, scroll the transcript instead. |
-| Both | `Ctrl+X` | Copy the selected entry's text; the tree stays open. |
 | Both | Enter | Open the action menu for the selected entry. |
 | Normal | `k` / `j` | Move selection up/down. |
 | Normal | `gg` / `G` | Select the first/last visible entry without moving the query caret. |
 | Normal | `<leader>j` (Space, `j`) | Jump to the selected message in the fullscreen transcript without closing the tree. |
 | Normal | `<leader>of` (Space, `o`, `f`) | Open the filter picker. |
+| Normal | `y` | Copy the selected entry's text; the tree stays open. In Visual mode or after a pending command such as `f`, `y` acts on the query instead. |
 | Normal | `i` or `/` | Enter Insert mode. Other Vim editing keys act on the query. |
 | Normal | `Ctrl+Left` / `Ctrl+Right` | Fold/unfold the selected branch, or move to the previous/next branch segment. |
 | Normal | `Shift+L` / `Shift+T` | Edit the label / toggle label timestamps. Save a label with Enter (empty clears it); Esc cancels. |
@@ -121,6 +139,24 @@ add this to its config, replacing `<key>` with the desired key or sequence:
 | Insert | Esc | Return to Normal with the query intact. |
 
 In Normal mode, Space starts a leader chord and does not move the query caret.
+
+#### Better Session Tree mouse
+
+These gestures work in Pi's fullscreen mode, in both layouts. Regular mode is
+keyboard-only.
+
+| Target | Gesture | Action |
+| --- | --- | --- |
+| Search | Click | Move the query caret. |
+| Search | Drag | Select query text in Visual mode; `y` then yanks it. |
+| Search | Double-click / triple-click | Select the word / the whole query. |
+| Entry row | Click | Select the entry without opening it. |
+| Entry row | Wheel | Move the selection up/down; stops at the ends. |
+| Entry row | Double-click | Same as Enter on that entry. With Pi's `branchSummary.skipPrompt` on, this can navigate immediately. |
+
+Search gestures come from Mini Vim. Set `"mouse": false` in the pi-vim-keys
+config to drag-select and copy the search text with Pi instead; row gestures
+still work. The filter picker, label editor and action menu are keyboard-only.
 
 In terminals that send LF for Enter, the tree treats LF as `Ctrl+J`. Use an
 Enter binding that sends CR or a distinct encoded Enter to confirm.
@@ -261,7 +297,8 @@ them (project overrides global):
   },
   "better_session_tree": {
     "enabled": true,
-    "layout": "inline"
+    "layout": "inline",
+    "maxHeight": 0.4
   },
   "custom_footer": {
     "enabled": true,
@@ -356,6 +393,7 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | --- | --- | --- | --- |
 | `enabled` | `boolean` | `false` | Enable the Better Session Tree command and Vim event. |
 | `layout` | `enum` | `inline` | Tree layout: `inline` or centered `overlay`. |
+| `maxHeight` | `number` | `0.4` | Cap on the whole dialog as a fraction of terminal rows, greater than 0 and at most 1. |
 
 #### `custom_footer`
 

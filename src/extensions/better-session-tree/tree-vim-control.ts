@@ -1,6 +1,6 @@
 import { type MiniVimInput, PiMiniVim } from '@0xkahi/pi-vim-keys/mini';
 import type { Theme } from '@earendil-works/pi-coding-agent';
-import { matchesKey, type TUI } from '@earendil-works/pi-tui';
+import { matchesKey, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from '@earendil-works/pi-tui';
 import type { Hint, ModalFilterControl, NavigationAction } from '../../libs/modal';
 
 type Move = Extract<NavigationAction, 'step-forward' | 'step-back' | 'page-forward' | 'page-back' | 'first' | 'last'>;
@@ -49,17 +49,21 @@ export class TreeVimControl implements ModalFilterControl {
     return this.input.handleEscape();
   }
 
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    return this.input.handleMouse(event);
+  }
+
   handleInput(data: string): boolean {
     // Raw LF is Ctrl+J in legacy terminals. CR and encoded Enter submit.
     if (matchesKey(data, 'ctrl+j') || matchesKey(data, 'down')) this.actions.move('step-forward');
     else if (matchesKey(data, 'ctrl+k') || matchesKey(data, 'up')) this.actions.move('step-back');
     else if (matchesKey(data, 'ctrl+d') || matchesKey(data, 'pageDown')) this.actions.move('page-forward');
     else if (matchesKey(data, 'ctrl+u') || matchesKey(data, 'pageUp')) this.actions.move('page-back');
-    else if (matchesKey(data, 'ctrl+x')) this.actions.copy();
     else if (this.input.getMode() === 'normal') {
       if (matchesKey(data, 'ctrl+left')) this.actions.fold('up');
       else if (matchesKey(data, 'ctrl+right')) this.actions.fold('down');
       else if ((data === 'G' || matchesKey(data, 'shift+g')) && this.input.getPendingKey() === null) this.actions.move('last');
+      else if (matchesKey(data, 'y') && this.input.getPendingKey() === null) this.actions.copy();
       else if (data === 'L' || matchesKey(data, 'shift+l')) this.actions.editLabel();
       else if (data === 'T' || matchesKey(data, 'shift+t')) this.actions.toggleTimestamps();
       else if (matchesKey(data, '/')) this.input.setMode('insert');
@@ -91,14 +95,13 @@ export class TreeVimControl implements ModalFilterControl {
           ['Ctrl+Left/Right', 'Fold'],
           ['Shift+L', 'Label'],
           ['Shift+T', 'Timestamps'],
-          ['Ctrl+X', 'Copy'],
+          ['y', 'Copy'],
         ];
       case 'insert':
         return [
           ['Ctrl+J/Ctrl+K', 'Navigate'],
           ['Esc', 'Normal'],
           ['Enter', 'Select'],
-          ['Ctrl+X', 'Copy'],
         ];
       default:
         return [['Esc', 'Normal']];

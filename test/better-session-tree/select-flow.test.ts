@@ -72,7 +72,8 @@ function fixture({
   const scrollTo = mock((_tui: TUI, _target: TranscriptJumpTarget) => scrollSuccess);
   const readSettings = mock((_cwd: string) => ({ skipPrompt, initialFilter: 'user-only' as const }));
   const pi = {} as ExtensionAPI;
-  const run = () => runBetterSessionTree({ pi, ctx, layout: 'overlay', openTree, selectAction, jump: { canJump, scrollTo }, readSettings });
+  const run = () =>
+    runBetterSessionTree({ pi, ctx, layout: 'overlay', maxHeight: 0.6, openTree, selectAction, jump: { canJump, scrollTo }, readSettings });
   return {
     run,
     pi,
@@ -144,8 +145,8 @@ test('uses the configured initial filter and reopens the tree from its snapshot 
   await f.run();
   expect(f.readSettings.mock.calls).toEqual([['/workspace'], ['/workspace']]);
   expect(f.openTree.mock.calls).toEqual([
-    [f.pi, f.ctx, { layout: 'overlay', initialFilter: 'user-only' }],
-    [f.pi, f.ctx, { layout: 'overlay', initialFilter: 'user-only', snapshot: f.snapshot }],
+    [f.pi, f.ctx, { layout: 'overlay', maxHeight: 0.6, initialFilter: 'user-only' }],
+    [f.pi, f.ctx, { layout: 'overlay', maxHeight: 0.6, initialFilter: 'user-only', snapshot: f.snapshot }],
   ]);
   expect(f.openTree.mock.calls[1]?.[2].snapshot).toBe(f.snapshot);
   expect(f.selectAction).toHaveBeenCalledTimes(1);
@@ -189,6 +190,7 @@ test.each([true, false])('reopens the tree after jumping without navigating (scr
   expect(f.openTree).toHaveBeenCalledTimes(2);
   expect(f.openTree).toHaveBeenLastCalledWith(f.pi, f.ctx, {
     layout: 'overlay',
+    maxHeight: 0.6,
     initialFilter: 'user-only',
     snapshot: scrollSuccess ? { ...f.snapshot, selectedId: f.entryId } : f.snapshot,
   });
