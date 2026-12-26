@@ -8,11 +8,10 @@ export const ANIMATED_ICON_LOADERS: AnimatedIconLoaders = {
   ruby: async () => (await import('./frames/ruby')).RUBY_FRAMES,
   emerald: async () => (await import('./frames/emerald')).EMERALD_FRAMES,
   diamond: async () => (await import('./frames/diamond')).DIAMOND_FRAMES,
-  coin: async () => (await import('./frames/coin')).COIN_FRAMES,
-  dehumidifier: async () => (await import('./frames/dehumidifier')).DEHUMIDIFIER_FRAMES,
   megamind: async () => (await import('./frames/megamind')).MEGAMIND_FRAMES,
   pearl: async () => (await import('./frames/pearl')).PEARL_FRAMES,
-  'pmux-bot-type': async () => (await import('./frames/pmux-bot-type')).PMUX_BOT_TYPE_FRAMES,
+  earth: async () => (await import('./frames/earth')).EARTH_FRAMES,
+  sun: async () => (await import('./frames/sun')).SUN_FRAMES,
 };
 
 export type AnimatedIconRegistry = {

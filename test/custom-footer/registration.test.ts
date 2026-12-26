@@ -15,9 +15,9 @@ describe('custom footer registration', () => {
       expect(startSession(app).getFactory()).toBeUndefined();
       const choices = [...ANIMATED_ICON_NAMES, 'random', 'off'];
       expect(await app.complete('')).toEqual(choices.map(value => ({ value, label: value })));
-      expect(await app.complete('pmux')).toEqual([{ value: 'pmux-bot-type', label: 'pmux-bot-type' }]);
+      expect(await app.complete('ear')).toEqual([{ value: 'earth', label: 'earth' }]);
       expect(await app.complete('ruby ')).toEqual([]);
-      await app.select('pmux-bot-type');
+      await app.select('earth');
       expect(app.notify.mock.calls[0]?.[0]).toContain('disabled');
       expect(load).not.toHaveBeenCalled();
     } finally {
@@ -40,7 +40,7 @@ describe('custom footer registration', () => {
       const selected = animatedIconState.getIcon();
       expect(ANIMATED_ICON_NAMES).toContain(selected!);
       expect(app.notify).not.toHaveBeenCalled();
-      for (const invalid of ['', '  ', 'pmux', 'RUBY', 'coin off', 'unknown']) {
+      for (const invalid of ['', '  ', 'ear', 'RUBY', 'earth off', 'unknown', 'coin', 'dehumidifier', 'pmux-bot-type']) {
         app.notify.mockClear();
         await app.select(invalid);
         expect(app.notify.mock.calls[0]?.[0]).toContain('Usage: /pi-qol-footer-icon');
