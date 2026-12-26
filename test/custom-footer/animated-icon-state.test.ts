@@ -31,12 +31,11 @@ describe('AnimatedIconState', () => {
     const cases = [
       [0, 'ruby'],
       [0.17, 'emerald'],
-      [0.34, 'diamond'],
-      [0.4, 'coin'],
-      [0.55, 'dehumidifier'],
-      [0.72, 'megamind'],
-      [0.8, 'pearl'],
-      [0.99, 'pmux-bot-type'],
+      [0.3, 'diamond'],
+      [0.45, 'megamind'],
+      [0.6, 'pearl'],
+      [0.75, 'earth'],
+      [0.99, 'sun'],
     ] as const;
 
     for (const [index, [value, icon]] of cases.entries()) {
@@ -61,14 +60,14 @@ describe('AnimatedIconState', () => {
     state.select('random');
     state.select('random');
     expect(random).toHaveBeenCalledTimes(2);
-    expect(state.getIcon()).toBe('pmux-bot-type');
+    expect(state.getIcon()).toBe('sun');
     state.select(undefined);
     state.select(undefined);
     state.resetSession('ruby');
     state.resetSession('ruby');
-    state.select('coin');
+    state.select('earth');
     state.resetSession(undefined);
-    expect(changes).toEqual(['ruby', 'pmux-bot-type', undefined, 'ruby', 'ruby', 'coin', undefined]);
+    expect(changes).toEqual(['ruby', 'sun', undefined, 'ruby', 'ruby', 'earth', undefined]);
   });
 
   test('stops notifying an unsubscribed listener', () => {

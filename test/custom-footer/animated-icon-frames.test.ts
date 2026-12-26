@@ -25,10 +25,7 @@ describe('animated icon frames', () => {
     expect((await load('ruby')).delaysMs).toEqual([100, 100, 100, 100, 100]);
     expect((await load('emerald')).delaysMs).toEqual([100, 100, 100, 100]);
     expect((await load('diamond')).delaysMs).toEqual([150, 150, 150, 150]);
-    expect((await load('coin')).delaysMs).toEqual([100, 100, 100, 100, 100, 100, 100]);
-    expect((await load('dehumidifier')).delaysMs).toEqual(Array(16).fill(130));
     expect((await load('pearl')).delaysMs).toEqual(Array(8).fill(100));
-    expect((await load('pmux-bot-type')).delaysMs).toEqual(Array(12).fill(90));
   });
 
   test('pearl has 8 distinct 36x36 frames', async () => {
@@ -37,6 +34,30 @@ describe('animated icon frames', () => {
     expect(new Set(PEARL_FRAMES.frames).size).toBe(8);
     for (const frame of PEARL_FRAMES.frames) {
       expect(getPngDimensions(frame)).toEqual({ widthPx: 36, heightPx: 36 });
+    }
+  });
+
+  test.each(['earth', 'sun'] as const)('%s has 72 distinct 36x36 frames at 100 ms', async name => {
+    const icon = await load(name);
+    expect(icon.frames).toHaveLength(72);
+    expect(new Set(icon.frames).size).toBe(72);
+    expect(icon.delaysMs).toEqual(Array(72).fill(100));
+    for (const frame of icon.frames) {
+      expect(getPngDimensions(frame)).toEqual({ widthPx: 36, heightPx: 36 });
+    }
+  });
+
+  test.skipIf(!hasMagick()).each(['earth', 'sun'] as const)('%s frames decode with transparent corners and soft edges', async name => {
+    const { frames } = await load(name);
+    // Decode every frame in one process; spawning ImageMagick per frame is slow.
+    const pixels = magick([...frames.map(frame => `inline:data:image/png;base64,${frame}`), '-depth', '8', 'rgba:-']);
+    const frameBytes = 36 * 36 * 4;
+    expect(pixels).toHaveLength(frames.length * frameBytes);
+    for (let index = 0; index < frames.length; index++) {
+      const alphas = Array.from({ length: 36 * 36 }, (_, pixel) => pixels.readUInt8(index * frameBytes + pixel * 4 + 3));
+      expect([alphas[0], alphas[35], alphas[35 * 36], alphas[36 * 36 - 1]], `frame ${index}`).toEqual([0, 0, 0, 0]);
+      const softEdge = alphas.some(alpha => alpha > 0 && alpha < 255);
+      expect(softEdge, `frame ${index}`).toBe(true);
     }
   });
 
@@ -133,16 +154,16 @@ describe('animated icon registry', () => {
     const flaky = mock(async () => {
       attempts++;
       if (attempts === 1) throw new Error('boom');
-      return frames('coin');
+      return frames('sun');
     });
-    const retrying = createAnimatedIconRegistry({ ...loaders, coin: flaky });
-    const failures = await Promise.allSettled([retrying.load('coin'), retrying.load('coin')]);
+    const retrying = createAnimatedIconRegistry({ ...loaders, sun: flaky });
+    const failures = await Promise.allSettled([retrying.load('sun'), retrying.load('sun')]);
     expect(failures.map(r => r.status)).toEqual(['rejected', 'rejected']);
     expect(flaky).toHaveBeenCalledTimes(1);
-    expect(retrying.get('coin')).toBeUndefined();
-    const retried = await retrying.load('coin');
+    expect(retrying.get('sun')).toBeUndefined();
+    const retried = await retrying.load('sun');
     expect(flaky).toHaveBeenCalledTimes(2);
-    expect(retrying.get('coin')).toBe(retried);
+    expect(retrying.get('sun')).toBe(retried);
   });
 
   test('does not cache synchronous loader failures', async () => {

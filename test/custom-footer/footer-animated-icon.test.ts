@@ -293,10 +293,10 @@ test('timers do not start before the first visible render', () => {
 test.each([
   ['diamond', 150],
   ['ruby', 100],
-  ['dehumidifier', 130],
   ['megamind', 100],
   ['pearl', 100],
-  ['pmux-bot-type', 90],
+  ['earth', 100],
+  ['sun', 100],
 ] as const)('%s cycles on source delays and returns to frame zero on settle', (icon, delayMs) => {
   const { activity, scheduler, renderer, requestRender } = createRenderer(icon);
   const first = renderer.prefix(WIDE).escape;
@@ -396,13 +396,17 @@ test('native regular screen replays the complete upload with playback toggles an
   expect(scheduler.pending.size).toBe(0);
 });
 
-test('native megamind uploads 15 frames at 100 ms, loops while working and stops on the first frame when idle', () => {
+test.each([
+  ['megamind', 15],
+  ['earth', 72],
+  ['sun', 72],
+] as const)('native %s uploads %i frames at 100 ms, loops while working and stops on the first frame when idle', (icon, count) => {
   useNativeTerminal();
-  const { activity, scheduler, renderer } = createRenderer('megamind');
+  const { activity, scheduler, renderer } = createRenderer(icon);
   const idle = renderer.prefix(WIDE).escape;
-  expect(framesOf('megamind').frames).toHaveLength(15);
-  expect(idle.match(/a=f,/g)).toHaveLength(14);
-  expect(idle.match(/z=100[,;]/g)).toHaveLength(15);
+  expect(framesOf(icon).frames).toHaveLength(count);
+  expect(idle.match(/a=f,/g)).toHaveLength(count - 1);
+  expect(idle.match(/z=100[,;]/g)).toHaveLength(count);
   expect(idle).toContain('a=a,s=1,c=1');
   expect(idle).not.toContain('s=3');
 
@@ -564,13 +568,13 @@ test('mounted icon command gates loads, ignores stale results and stops playback
   await app.select('ruby');
   expect(component.render(80)[0]).toBe(plain);
   setCapabilities({ ...previousCapabilities, images: 'kitty' });
-  await app.select('coin');
+  await app.select('sun');
   component.render(3);
   expect(requests).toHaveLength(0);
   expect(component.render(80)[0]).toBe(plain);
-  await app.select('pmux-bot-type');
+  await app.select('earth');
   expect(component.render(80)[0]).toBe(plain);
-  expect(requests.map(r => r.name)).toEqual(['coin', 'pmux-bot-type']);
+  expect(requests.map(r => r.name)).toEqual(['sun', 'earth']);
   get.mockRestore();
   const before = renders();
   requests[0]!.resolve();
@@ -581,17 +585,17 @@ test('mounted icon command gates loads, ignores stale results and stops playback
   await requests[1]!.promise;
   expect(renders()).toBe(before + 1);
   const line = component.render(80)[0]!;
-  expect(line).toContain(framesOf('pmux-bot-type').frames[0]!);
-  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([90]);
-  await app.select('ruby');
+  expect(line).toContain(framesOf('earth').frames[0]!);
+  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([100]);
+  await app.select('diamond');
   expect(scheduler.pending.size).toBe(0);
   const id = imageId(component.render(80)[0]!);
-  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([100]);
+  expect([...scheduler.pending.values()].map(t => t.delayMs)).toEqual([150]);
   await app.select('off');
   expect(agentActivityState.isWorking()).toBe(true);
   expect(scheduler.pending.size).toBe(0);
   expect(component.render(80)[0]?.replace(deleteKittyImage(id), '')).toBe(plain);
-  await app.select('coin');
+  await app.select('sun');
   component.render(80);
   startSession(app);
   expect(scheduler.pending.size).toBe(0);
@@ -612,7 +616,7 @@ test('mounted fullscreen command replays a discarded replacement until displayed
   await app.select('ruby');
   screen = component.render(80);
   app.emit('agent_start');
-  await app.select('pmux-bot-type');
+  await app.select('earth');
   const discarded = component.render(80)[0]!;
   expect(discarded).toContain('a=f');
   expect(discarded).toContain('a=a,s=3');
