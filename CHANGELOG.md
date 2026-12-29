@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.14
+
+### Patch Changes
+
+- 7729031: Add the `ippon-seo-nagi` animated footer icon with tighter framing for each pose in the judo throw.
+
 ## 1.7.13
 
 ### Patch Changes
