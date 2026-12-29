@@ -34,8 +34,9 @@ describe('AnimatedIconState', () => {
       [0.3, 'diamond'],
       [0.45, 'megamind'],
       [0.6, 'pearl'],
-      [0.75, 'earth'],
-      [0.99, 'sun'],
+      [0.7, 'earth'],
+      [0.8, 'sun'],
+      [0.99, 'ippon-seo-nagi'],
     ] as const;
 
     for (const [index, [value, icon]] of cases.entries()) {
@@ -50,7 +51,7 @@ describe('AnimatedIconState', () => {
   });
 
   test('live selections notify only on changes, while session resets always restore configuration', () => {
-    const random = mock(() => 0.99);
+    const random = mock(() => 0.8);
     const state = new AnimatedIconState(random);
     const changes: Array<AnimatedIconName | undefined> = [];
     state.onChange(() => changes.push(state.getIcon()));

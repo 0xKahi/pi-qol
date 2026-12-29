@@ -12,6 +12,7 @@ export const ANIMATED_ICON_LOADERS: AnimatedIconLoaders = {
   pearl: async () => (await import('./frames/pearl')).PEARL_FRAMES,
   earth: async () => (await import('./frames/earth')).EARTH_FRAMES,
   sun: async () => (await import('./frames/sun')).SUN_FRAMES,
+  'ippon-seo-nagi': async () => (await import('./frames/ippon-seo-nagi')).IPPON_SEO_NAGI_FRAMES,
 };
 
 export type AnimatedIconRegistry = {
