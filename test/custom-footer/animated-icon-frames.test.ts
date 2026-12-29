@@ -26,6 +26,7 @@ describe('animated icon frames', () => {
     expect((await load('emerald')).delaysMs).toEqual([100, 100, 100, 100]);
     expect((await load('diamond')).delaysMs).toEqual([150, 150, 150, 150]);
     expect((await load('pearl')).delaysMs).toEqual(Array(8).fill(100));
+    expect((await load('ippon-seo-nagi')).delaysMs).toEqual([...Array(14).fill(100), 500]);
   });
 
   test('pearl has 8 distinct 36x36 frames', async () => {
