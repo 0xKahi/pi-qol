@@ -8,6 +8,7 @@ export const ANIMATED_ICON_LOADERS: AnimatedIconLoaders = {
   ruby: async () => (await import('./frames/ruby')).RUBY_FRAMES,
   emerald: async () => (await import('./frames/emerald')).EMERALD_FRAMES,
   diamond: async () => (await import('./frames/diamond')).DIAMOND_FRAMES,
+  glass: async () => (await import('./frames/glass')).GLASS_FRAMES,
   megamind: async () => (await import('./frames/megamind')).MEGAMIND_FRAMES,
   pearl: async () => (await import('./frames/pearl')).PEARL_FRAMES,
   earth: async () => (await import('./frames/earth')).EARTH_FRAMES,

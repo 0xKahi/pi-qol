@@ -46,6 +46,7 @@ const ICONS: IconSource[] = [
   { name: 'ruby', file: 'ruby.gif' },
   { name: 'emerald', file: 'emerald.gif' },
   { name: 'diamond', file: 'diamond.gif' },
+  { name: 'glass', file: 'glass-pane.gif' },
   { name: 'megamind', file: 'megamind-grid.gif', maxFrames: 15 },
   { name: 'pearl', file: 'pearl.gif' },
   { name: 'earth', file: 'earth.gif', colors: 64 },

@@ -83,6 +83,7 @@ describe('custom-footer config schema', () => {
     'ruby',
     'emerald',
     'diamond',
+    'glass',
     'megamind',
     'pearl',
     'earth',

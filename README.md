@@ -232,7 +232,7 @@ entry of type `api_key` in `~/.pi/agent/auth.json`, with the secret in `key`;
   the segment.
 
 With the custom footer enabled, type `/pi-qol-footer-icon ` to see all choices.
-Use any of the seven icon names listed above, `random` for a fresh pick, or
+Choose an icon by name, `random` for a fresh pick, or
 `off` to hide the icon and reclaim its space. For example:
 
 ```text
@@ -403,7 +403,7 @@ Context View is a fork of Dmitry Makarov's [pi-context-view](https://github.com/
 | `display.tokens`            | `boolean` | `true`    | Show cumulative input/output token counts.       |
 | `display.cache`             | `boolean` | `true`    | Show the custom cache read/write/hit cluster.    |
 | `display.agentName`         | `boolean` | `false`   | Prefix the first line with a padded bold inverse agent badge. |
-| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"megamind"` \| `"pearl"` \| `"earth"` \| `"sun"` \| `"ippon-seo-nagi"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
+| `display.animatedIcon`       | `"ruby"` \| `"emerald"` \| `"diamond"` \| `"glass"` \| `"megamind"` \| `"pearl"` \| `"earth"` \| `"sun"` \| `"ippon-seo-nagi"` \| `"random"` | — | Show a small animated icon at the start of the first line. |
 | `display.subscriptionProviderIcon` | `"auto"` \| `"none"` | `"auto"` | With `"auto"`, show a 2-column provider logo instead of the text label on Kitty-capable terminals when it fits. With `"none"`, always use text. |
 | `display.legacyUsageBar`    | `boolean` | `false`   | Use the old 10-segment, provider-colored `█`/`░` bar in the footer and model picker. |
 | `defaultAgentName`          | `string`  | `DEFAULT` | Agent name restored at the start of each session. |
