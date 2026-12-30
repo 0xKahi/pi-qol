@@ -292,6 +292,7 @@ test('timers do not start before the first visible render', () => {
 
 test.each([
   ['diamond', 150],
+  ['glass', 100],
   ['ruby', 100],
   ['megamind', 100],
   ['pearl', 100],

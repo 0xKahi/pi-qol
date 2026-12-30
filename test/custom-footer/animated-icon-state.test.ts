@@ -28,19 +28,8 @@ describe('AnimatedIconState', () => {
     let roll = 0;
     const random = mock(() => roll);
     const state = new AnimatedIconState(random);
-    const cases = [
-      [0, 'ruby'],
-      [0.17, 'emerald'],
-      [0.3, 'diamond'],
-      [0.45, 'megamind'],
-      [0.6, 'pearl'],
-      [0.7, 'earth'],
-      [0.8, 'sun'],
-      [0.99, 'ippon-seo-nagi'],
-    ] as const;
-
-    for (const [index, [value, icon]] of cases.entries()) {
-      roll = value;
+    for (const [index, icon] of ANIMATED_ICON_NAMES.entries()) {
+      roll = (index + 0.5) / ANIMATED_ICON_NAMES.length;
       state.resetSession('random');
       expect(state.getIcon()).toBe(icon);
       roll = (roll + 0.5) % 1;
