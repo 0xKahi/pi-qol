@@ -1,5 +1,11 @@
 # @0xkahi/pi-qol
 
+## 1.7.15
+
+### Patch Changes
+
+- ff58ad6: Add `glass` as an animated footer icon, available by name or through random selection.
+
 ## 1.7.14
 
 ### Patch Changes
